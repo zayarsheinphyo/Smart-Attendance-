@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, UserPlus, Trash2, Mail, Users, ClipboardList, Clock, Calendar, CheckCircle, XCircle, AlertCircle, QrCode, ScanLine, ArrowLeft, Sparkles, Bot, CalendarOff, Settings, CalendarDays, Save, Lock, Unlock, BarChart3, Download, FileSpreadsheet, LayoutDashboard, TrendingUp, Edit2, AlertTriangle, Briefcase, UserX, RotateCcw, Printer } from 'lucide-react';
 import HRModule from './components/hr/HRModule';
 import HRSettingsExtras from './components/hr/HRSettingsExtras';
-import PrintPortal, { getSavedPrintSize, savePrintSize, triggerPrint } from './components/PrintPortal';
+import { getSavedPrintSize, savePrintSize, printHtmlDocument, escapeHtml } from './components/PrintPortal';
 
 // --- Firebase Imports ---
 import { initializeApp } from 'firebase/app';
@@ -58,6 +58,87 @@ export default function App() {
   const handleReportPrintSizeChange = (size) => {
     setReportPrintSize(size);
     savePrintSize(size);
+  };
+
+  const handlePrintReport = () => {
+    const printedAt = new Date().toLocaleString('en-GB', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: true
+    });
+    const totalAbs = monthlyStats.reduce((s, e) => s + e.absences, 0);
+    const totalLate = monthlyStats.reduce((s, e) => s + e.totalLate, 0);
+
+    if (reportPrintSize === '80mm') {
+      const rowsHtml = monthlyStats.map(emp => `
+        <div class="row avoid-break" style="border-bottom:1px dashed #666;padding-bottom:2px;margin-bottom:2px;">
+          <span class="row-label bold truncate">${escapeHtml(emp.name)}</span>
+          <span class="row-val" style="font-size:9.5px;">ပျက်:${emp.absences} | ${emp.totalLate}m</span>
+        </div>
+      `).join('');
+
+      const bodyHtml = `
+        <div class="center">
+          <div class="title">SMART ATTENDANCE</div>
+          <div class="subtitle">အစီရင်ခံစာ (${escapeHtml(formattedSelectedMonth)})</div>
+        </div>
+        <div class="divider"></div>
+        <div>${rowsHtml}</div>
+        <div class="divider-thick"></div>
+        <div class="row bold" style="font-size:9.5px;">
+          <span>စုစုပေါင်း (${monthlyStats.length} ဦး)</span>
+          <span>ပျက်:${totalAbs} | ${totalLate}m</span>
+        </div>
+        <div class="footer-time">Printed: ${escapeHtml(printedAt)}</div>
+      `;
+      printHtmlDocument({
+        title: `Attendance Report - ${formattedSelectedMonth}`,
+        paperSize: '80mm',
+        bodyHtml
+      });
+      return;
+    }
+
+    const tableRows = monthlyStats.map(emp => {
+      const remark = emp.absences > 0 ? 'ပျက်ရက်ရှိသည်' : emp.totalLate > 60 ? 'သတိပေးရန်' : emp.totalLate > 0 ? 'နောက်ကျရှိသည်' : 'ပုံမှန်';
+      return `
+        <tr>
+          <td style="font-weight:600;">${escapeHtml(emp.name)}</td>
+          <td class="text-center text-red">${emp.absences} ရက်</td>
+          <td class="text-center text-orange">${emp.totalLate} မိနစ်</td>
+          <td>${escapeHtml(remark)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const bodyHtml = `
+      <div class="a4-card">
+        <div class="a4-header">
+          <div class="a4-brand">SMART ATTENDANCE</div>
+          <div class="a4-sub">လစဉ် တက်ရောက်မှု အစီရင်ခံစာ (${escapeHtml(formattedSelectedMonth)}) | Printed: ${escapeHtml(printedAt)}</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>အမည်</th>
+              <th class="text-center">ပျက်ရက်</th>
+              <th class="text-center">စုစုပေါင်း နောက်ကျချိန်</th>
+              <th>မှတ်ချက်</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+        <div class="summary-footer">
+          <span>ဝန်ထမ်း စုစုပေါင်း: ${monthlyStats.length} ဦး</span>
+          <span>ပျက်ရက် စုစုပေါင်း: ${totalAbs} ရက်</span>
+          <span>နောက်ကျ စုစုပေါင်း: ${totalLate} မိနစ်</span>
+        </div>
+      </div>
+    `;
+    printHtmlDocument({
+      title: `Attendance Report - ${formattedSelectedMonth}`,
+      paperSize: 'a4',
+      bodyHtml
+    });
   };
 
   const [offDaysLimit, setOffDaysLimit] = useState(2);
@@ -1032,9 +1113,6 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
 
   const printStyles = `
     @media print {
-      body:not(:has(#smart-print-portal)) * { visibility: hidden; }
-      #printable-report, #printable-report * { visibility: visible; }
-      #printable-report { position: absolute; left: 0; top: 0; width: 100%; padding: 20px; }
       .no-print { display: none !important; }
     }
   `;
@@ -1524,7 +1602,7 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                   </div>
                   <button
                     type="button"
-                    onClick={() => triggerPrint(reportPrintSize)}
+                    onClick={handlePrintReport}
                     className="bg-[#5B3EB5] hover:bg-[#4c3299] text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
                   >
                     <Printer className="w-4 h-4" /> Print ({reportPrintSize === '80mm' ? '80×80mm' : 'A4'})
@@ -1583,76 +1661,6 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
               </div>
               {aiReport && <div className="bg-white/80 p-5 rounded-xl text-sm whitespace-pre-wrap">{aiReport}</div>}
             </div>
-
-            {/* Dedicated Print Portal for Reports (A4 or 80mm POS) */}
-            <PrintPortal paperSize={reportPrintSize}>
-              {reportPrintSize === '80mm' ? (
-                <div className="w-full bg-white text-black font-sans text-[10px] leading-tight">
-                  <div className="text-center border-b border-dashed border-black pb-1 mb-1">
-                    <div className="font-extrabold text-[12px]">SMART ATTENDANCE</div>
-                    <div className="font-bold text-[10px]">အစီရင်ခံစာ ({formattedSelectedMonth})</div>
-                  </div>
-                  <div className="space-y-1 mb-1.5">
-                    {monthlyStats.map(emp => (
-                      <div key={emp.id} className="flex justify-between items-center border-b border-dashed border-black/30 pb-0.5 break-inside-avoid">
-                        <span className="font-bold truncate pr-1 max-w-[34mm]">{emp.name}</span>
-                        <span className="text-[9px] shrink-0">
-                          ပျက်:{emp.absences} | နောက်ကျ:{emp.totalLate}m
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="border-t border-dashed border-black pt-1 text-[9px] space-y-0.5 font-bold break-inside-avoid">
-                    <div className="flex justify-between">
-                      <span>စုစုပေါင်း ({monthlyStats.length} ဦး):</span>
-                      <span>ပျက်:{monthlyStats.reduce((s, e) => s + e.absences, 0)} | {monthlyStats.reduce((s, e) => s + e.totalLate, 0)}m</span>
-                    </div>
-                  </div>
-                  <div className="mt-1 pt-1 border-t border-dashed border-black text-center text-[8px]">
-                    Printed: {new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-white text-slate-900 p-2">
-                  <div className="flex justify-between items-end border-b-2 border-slate-800 pb-3 mb-4">
-                    <div>
-                      <h1 className="text-xl font-extrabold text-[#5B3EB5]">SMART ATTENDANCE</h1>
-                      <p className="text-sm font-bold text-slate-700">လစဉ် တက်ရောက်မှု အစီရင်ခံစာ ({formattedSelectedMonth})</p>
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Printed: {new Date().toLocaleDateString('en-GB')}
-                    </div>
-                  </div>
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="bg-slate-100 border-y border-slate-300">
-                        <th className="p-2.5 font-bold">အမည်</th>
-                        <th className="p-2.5 font-bold text-center">ပျက်ရက်</th>
-                        <th className="p-2.5 font-bold text-center">စုစုပေါင်း နောက်ကျချိန်</th>
-                        <th className="p-2.5 font-bold">မှတ်ချက်</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {monthlyStats.map(emp => (
-                        <tr key={emp.id} className="border-b border-slate-200">
-                          <td className="p-2.5 font-semibold">{emp.name}</td>
-                          <td className="p-2.5 text-center font-bold text-red-600">{emp.absences} ရက်</td>
-                          <td className="p-2.5 text-center font-medium text-orange-600">{emp.totalLate} မိနစ်</td>
-                          <td className="p-2.5 text-slate-600">
-                            {emp.absences > 0 ? 'ပျက်ရက်ရှိသည်' : emp.totalLate > 60 ? 'သတိပေးရန်' : emp.totalLate > 0 ? 'နောက်ကျရှိသည်' : 'ပုံမှန်'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="mt-4 pt-3 border-t border-slate-300 flex justify-between text-xs font-bold text-slate-700">
-                    <span>ဝန်ထမ်း စုစုပေါင်း: {monthlyStats.length} ဦး</span>
-                    <span>ပျက်ရက် စုစုပေါင်း: {monthlyStats.reduce((s, e) => s + e.absences, 0)} ရက်</span>
-                    <span>နောက်ကျ စုစုပေါင်း: {monthlyStats.reduce((s, e) => s + e.totalLate, 0)} မိနစ်</span>
-                  </div>
-                </div>
-              )}
-            </PrintPortal>
           </div>
         )}
 

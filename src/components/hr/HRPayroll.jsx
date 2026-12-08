@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Wallet, CheckCircle2, Printer, X } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
-import PrintPortal, { getSavedPrintSize, savePrintSize, triggerPrint } from '../PrintPortal';
+import { getSavedPrintSize, savePrintSize, printHtmlDocument, escapeHtml } from '../PrintPortal';
 
 const shiftMonth = (monthStr, delta) => {
   const [y, m] = monthStr.split('-').map(Number);
@@ -49,6 +49,97 @@ export default function HRPayroll({
   const handlePrintSizeChange = (size) => {
     setPrintSize(size);
     savePrintSize(size);
+  };
+
+  const handlePrintPayslip = (row) => {
+    if (!row) return;
+    const printedAt = new Date().toLocaleString('en-GB', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: true
+    });
+
+    const empName = escapeHtml(row.emp.name);
+    const empPos = escapeHtml(row.emp.position || 'ဝန်ထမ်း');
+    const noteHtml = row.note ? `<div class="note">မှတ်ချက်: ${escapeHtml(row.note)}</div>` : '';
+
+    if (printSize === '80mm') {
+      const items = [
+        `<div class="row"><span class="row-label">အခြေခံလစာ</span><span class="row-val bold">${row.baseSalary.toLocaleString()}</span></div>`,
+        row.liveInBenefit > 0 ? `<div class="row"><span class="row-label">နေစား / ခံစားခွင့်</span><span class="row-val">+${row.liveInBenefit.toLocaleString()}</span></div>` : '',
+        row.bonus > 0 ? `<div class="row"><span class="row-label">ဘောနပ်စ် / ကော်မရှင်</span><span class="row-val">+${row.bonus.toLocaleString()}</span></div>` : '',
+        row.autoAbsentDed > 0 ? `<div class="row"><span class="row-label">ပျက်ရက်နုတ် (${row.absentCount}ရက်)</span><span class="row-val">-${row.autoAbsentDed.toLocaleString()}</span></div>` : '',
+        row.autoLeaveDed > 0 ? `<div class="row"><span class="row-label">ခွင့်နုတ် (${row.leaveDays}ရက်)</span><span class="row-val">-${row.autoLeaveDed.toLocaleString()}</span></div>` : '',
+        row.autoLateDed > 0 ? `<div class="row"><span class="row-label">နောက်ကျနုတ် (${row.lateMins}m)</span><span class="row-val">-${row.autoLateDed.toLocaleString()}</span></div>` : '',
+        row.deduction > 0 ? `<div class="row"><span class="row-label">အခြားနုတ်ကြေး</span><span class="row-val">-${row.deduction.toLocaleString()}</span></div>` : '',
+        row.advanceTotal > 0 ? `<div class="row"><span class="row-label">လစာကြိုတင်</span><span class="row-val">-${row.advanceTotal.toLocaleString()}</span></div>` : ''
+      ].filter(Boolean).join('');
+
+      const bodyHtml = `
+        <div class="center">
+          <div class="title">SMART ATTENDANCE · PAYSLIP</div>
+          <div class="subtitle">လစာကာလ: ${escapeHtml(monthStr)} | ${escapeHtml(printedAt)}</div>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label bold">${empName}</span>
+          <span class="row-val">${empPos}</span>
+        </div>
+        <div class="stats-bar">
+          <span>တက်:${row.presentCount}</span>
+          <span>ပျက်:${row.absentCount}</span>
+          <span>ခွင့်:${row.leaveDays}</span>
+          <span>နောက်ကျ:${row.lateMins}m</span>
+        </div>
+        <div>${items}</div>
+        <div class="divider-thick"></div>
+        <div class="net-row">
+          <span>စုစုပေါင်း ရရှိငွေ</span>
+          <span>${row.netPay.toLocaleString()} ကျပ်</span>
+        </div>
+        ${noteHtml}
+        <div class="sign-row">
+          <span>ပေးသူ: _________</span>
+          <span>လက်ခံသူ: _________</span>
+        </div>
+      `;
+      printHtmlDocument({ title: `Payslip - ${row.emp.name}`, paperSize: '80mm', bodyHtml });
+      return;
+    }
+
+    const bodyHtml = `
+      <div class="a4-card">
+        <div class="a4-header">
+          <div class="a4-brand">SMART ATTENDANCE · PAYSLIP</div>
+          <div class="a4-sub">လစာကာလ — ${escapeHtml(monthStr)} | Printed: ${escapeHtml(printedAt)}</div>
+        </div>
+        <div class="row"><span>ဝန်ထမ်းအမည်</span><span style="font-weight:700">${empName}</span></div>
+        <div class="row"><span>ရာထူး</span><span>${empPos}</span></div>
+        <div class="stats-bar">
+          <span>တက်ရက်: ${row.presentCount}</span>
+          <span>ပျက်ရက်: ${row.absentCount}</span>
+          <span>ခွင့်: ${row.leaveDays}</span>
+          <span>နောက်ကျ: ${row.lateMins} မိနစ်</span>
+        </div>
+        <div class="row"><span>အခြေခံလစာ</span><span style="font-weight:600">${row.baseSalary.toLocaleString()} ကျပ်</span></div>
+        <div class="row"><span>နေစား / ခံစားခွင့်</span><span>+ ${row.liveInBenefit.toLocaleString()} ကျပ်</span></div>
+        <div class="row"><span>ဘောနပ်စ် / ကော်မရှင်</span><span class="text-green">+ ${row.bonus.toLocaleString()} ကျပ်</span></div>
+        ${row.autoAbsentDed > 0 ? `<div class="row"><span>ပျက်ရက် နုတ်ကြေး (${row.absentCount} ရက်)</span><span class="text-red">− ${row.autoAbsentDed.toLocaleString()} ကျပ်</span></div>` : ''}
+        ${row.autoLeaveDed > 0 ? `<div class="row"><span>ခွင့် နုတ်ကြေး (${row.leaveDays} ရက်)</span><span class="text-amber">− ${row.autoLeaveDed.toLocaleString()} ကျပ်</span></div>` : ''}
+        ${row.autoLateDed > 0 ? `<div class="row"><span>နောက်ကျ နုတ်ကြေး (${row.lateMins} မိနစ်)</span><span class="text-orange">− ${row.autoLateDed.toLocaleString()} ကျပ်</span></div>` : ''}
+        <div class="row"><span>အခြား နုတ်ကြေး</span><span class="text-amber">− ${row.deduction.toLocaleString()} ကျပ်</span></div>
+        <div class="row"><span>လစာကြိုတင်</span><span class="text-rose">− ${row.advanceTotal.toLocaleString()} ကျပ်</span></div>
+        <div class="net-row">
+          <span>စုစုပေါင်း ရရှိငွေ</span>
+          <span>${row.netPay.toLocaleString()} ကျပ်</span>
+        </div>
+        ${row.note ? `<div style="margin-top:10px;font-size:12px;color:#475569;">မှတ်ချက်: ${escapeHtml(row.note)}</div>` : ''}
+        <div class="sign-row">
+          <div>လစာပေးသူ: _____________________</div>
+          <div>လက်ခံသူ: _____________________</div>
+        </div>
+      </div>
+    `;
+    printHtmlDocument({ title: `Payslip - ${row.emp.name}`, paperSize: 'a4', bodyHtml });
   };
 
   const renderPayslipContent = (row, size) => {
@@ -690,18 +781,13 @@ export default function HRPayroll({
                 ပိတ်မည်
               </button>
               <button
-                onClick={() => triggerPrint(printSize)}
+                onClick={() => handlePrintPayslip(payslipEmp)}
                 className="flex-1 py-2.5 rounded-xl bg-[#5B3EB5] hover:bg-[#4c3299] text-white font-bold text-sm flex items-center justify-center gap-1.5"
               >
                 <Printer className="w-4 h-4" /> Print ({printSize === '80mm' ? '80×80mm' : 'A4'})
               </button>
             </div>
           </div>
-
-          {/* Dedicated Portal for clean A4 / 80mm POS Printing */}
-          <PrintPortal paperSize={printSize}>
-            {renderPayslipContent(payslipEmp, printSize)}
-          </PrintPortal>
         </div>
       )}
     </div>

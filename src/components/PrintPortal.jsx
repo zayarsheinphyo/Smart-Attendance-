@@ -1,7 +1,4 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
-
-const STYLE_ELEMENT_ID = 'smart-attendance-dynamic-print-style';
+const PRINT_IFRAME_ID = 'smart-attendance-print-iframe';
 
 export function getSavedPrintSize() {
   try {
@@ -18,47 +15,105 @@ export function savePrintSize(size) {
   } catch {}
 }
 
-function buildPrintCss(paperSize) {
+export function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getIframeCss(paperSize) {
   if (paperSize === '80mm') {
     return `
       @page {
         size: 80mm 80mm;
-        margin: 2mm;
+        margin: 0mm;
       }
-      @media print {
-        html, body {
-          width: 100% !important;
-          max-width: 80mm !important;
-          height: auto !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          background: #ffffff !important;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-        }
-        #root {
-          display: none !important;
-        }
-        #smart-print-portal, #smart-print-portal * {
-          visibility: visible !important;
-        }
-        #smart-print-portal {
-          display: block !important;
-          width: 100% !important;
-          max-width: 100% !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          box-sizing: border-box !important;
-          color: #000000 !important;
-          background: #ffffff !important;
-          font-size: 10px !important;
-          line-height: 1.25 !important;
-        }
-        #smart-print-portal * {
-          color: #000000 !important;
-          box-shadow: none !important;
-          box-sizing: border-box !important;
-        }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html, body {
+        width: 72mm;
+        max-width: 72mm;
+        margin: 0 auto;
+        padding: 2mm 1.5mm;
+        background: #ffffff;
+        color: #000000;
+        font-family: 'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif;
+        font-size: 10.5px;
+        line-height: 1.35;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .center { text-align: center; }
+      .bold { font-weight: 700; }
+      .extrabold { font-weight: 800; }
+      .title { font-size: 12.5px; font-weight: 800; letter-spacing: 0.3px; }
+      .subtitle { font-size: 9.5px; margin-top: 1px; }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px;
+        margin-bottom: 2px;
+      }
+      .row-label { flex: 1; min-width: 0; }
+      .row-val { flex-shrink: 0; text-align: right; }
+      .truncate {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .divider {
+        border-top: 1px dashed #000000;
+        margin: 4px 0;
+      }
+      .divider-thick {
+        border-top: 2px dashed #000000;
+        margin: 5px 0;
+      }
+      .stats-bar {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9.5px;
+        border-top: 1px dashed #000000;
+        border-bottom: 1px dashed #000000;
+        padding: 3px 0;
+        margin: 4px 0;
+      }
+      .net-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12.5px;
+        font-weight: 800;
+        padding: 2px 0;
+      }
+      .sign-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9px;
+        margin-top: 8px;
+        padding-top: 4px;
+        border-top: 1px dashed #000000;
+      }
+      .note {
+        font-size: 9.5px;
+        margin-top: 3px;
+        word-break: break-word;
+      }
+      .footer-time {
+        text-align: center;
+        font-size: 8.5px;
+        margin-top: 4px;
+      }
+      .avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
       }
     `;
   }
@@ -68,68 +123,150 @@ function buildPrintCss(paperSize) {
       size: A4 portrait;
       margin: 12mm;
     }
-    @media print {
-      html, body {
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #ffffff !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-      #root {
-        display: none !important;
-      }
-      #smart-print-portal, #smart-print-portal * {
-        visibility: visible !important;
-      }
-      #smart-print-portal {
-        display: block !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #ffffff !important;
-      }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: 'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .a4-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .a4-header {
+      text-align: center;
+      border-bottom: 2px solid #5B3EB5;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .a4-brand {
+      font-size: 18px;
+      font-weight: 800;
+      color: #5B3EB5;
+    }
+    .a4-sub {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 2px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+    .stats-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #475569;
+      border-top: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 8px 0;
+      margin: 10px 0;
+    }
+    .net-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 800;
+      color: #5B3EB5;
+      border-top: 2px solid #cbd5e1;
+      padding-top: 10px;
+      margin-top: 10px;
+    }
+    .sign-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 40px;
+      font-size: 12px;
+      color: #475569;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 12.5px;
+    }
+    th, td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      border-top: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-red { color: #dc2626; font-weight: 700; }
+    .text-orange { color: #ea580c; font-weight: 600; }
+    .text-green { color: #059669; font-weight: 600; }
+    .text-amber { color: #d97706; font-weight: 600; }
+    .text-rose { color: #e11d48; font-weight: 600; }
+    .summary-footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 2px solid #cbd5e1;
+      font-weight: 700;
+      font-size: 12px;
     }
   `;
 }
 
-export function triggerPrint(paperSize = 'a4') {
-  let styleEl = document.getElementById(STYLE_ELEMENT_ID);
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = STYLE_ELEMENT_ID;
-    document.head.appendChild(styleEl);
+export function printHtmlDocument({ title = 'Smart Attendance', paperSize = 'a4', bodyHtml = '' }) {
+  let iframe = document.getElementById(PRINT_IFRAME_ID);
+  if (iframe) {
+    iframe.remove();
   }
-  styleEl.textContent = buildPrintCss(paperSize);
 
-  requestAnimationFrame(() => {
-    setTimeout(() => {
-      window.print();
-    }, 50);
-  });
-}
+  iframe = document.createElement('iframe');
+  iframe.id = PRINT_IFRAME_ID;
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  document.body.appendChild(iframe);
 
-export default function PrintPortal({ paperSize = 'a4', children }) {
-  useEffect(() => {
-    let styleEl = document.getElementById(STYLE_ELEMENT_ID);
-    if (!styleEl) {
-      styleEl = document.createElement('style');
-      styleEl.id = STYLE_ELEMENT_ID;
-      document.head.appendChild(styleEl);
+  const doc = iframe.contentDocument || iframe.contentWindow.document;
+  doc.open();
+  doc.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>${getIframeCss(paperSize)}</style>
+</head>
+<body>${bodyHtml}</body>
+</html>`);
+  doc.close();
+
+  const trigger = () => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch (e) {
+      console.error('Print error:', e);
     }
-    styleEl.textContent = buildPrintCss(paperSize);
+  };
 
-    return () => {
-      const existing = document.getElementById(STYLE_ELEMENT_ID);
-      if (existing) existing.remove();
-    };
-  }, [paperSize]);
-
-  return createPortal(
-    <div id="smart-print-portal" className="hidden print:block">
-      {children}
-    </div>,
-    document.body
-  );
+  setTimeout(trigger, 120);
 }
