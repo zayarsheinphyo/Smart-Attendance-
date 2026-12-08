@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, UserPlus, Trash2, Mail, Users, ClipboardList, Clock, Calendar, CheckCircle, XCircle, AlertCircle, QrCode, ScanLine, ArrowLeft, Sparkles, Bot, CalendarOff, Settings, CalendarDays, Save, Lock, Unlock, BarChart3, Download, FileSpreadsheet, LayoutDashboard, TrendingUp, Edit2, AlertTriangle } from 'lucide-react';
+import { Camera, UserPlus, Trash2, Mail, Users, ClipboardList, Clock, Calendar, CheckCircle, XCircle, AlertCircle, QrCode, ScanLine, ArrowLeft, Sparkles, Bot, CalendarOff, Settings, CalendarDays, Save, Lock, Unlock, BarChart3, Download, FileSpreadsheet, LayoutDashboard, TrendingUp, Edit2, AlertTriangle, Briefcase, UserX, RotateCcw } from 'lucide-react';
+import HRModule from './components/hr/HRModule';
 
 // --- Firebase Imports ---
 import { initializeApp } from 'firebase/app';
@@ -55,11 +56,19 @@ export default function App() {
   const [startTime, setStartTime] = useState('08:00'); 
   const [employees, setEmployees] = useState([]);
   const [records, setRecords] = useState([]);
+  const [leaveRequests, setLeaveRequests] = useState([]);
+  const [holidays, setHolidays] = useState([]);
   
   // New/Edit Employee Form
   const [newEmpName, setNewEmpName] = useState('');
   const [newEmpPosition, setNewEmpPosition] = useState('');
+  const [newEmpBaseSalary, setNewEmpBaseSalary] = useState('');
+  const [newEmpLiveInBenefit, setNewEmpLiveInBenefit] = useState('');
   const [editingEmpId, setEditingEmpId] = useState(null);
+
+  // Soft-Offboarding Modal State
+  const [offboardEmp, setOffboardEmp] = useState(null);
+  const [offboardReason, setOffboardReason] = useState('');
 
   // Camera & QR States
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -146,7 +155,17 @@ export default function App() {
         setStartTime(data.startTime || "08:00");
       }
     });
-    return () => { unsubEmp(); unsubRec(); unsubSet(); };
+    const unsubLeaves = onSnapshot(collection(db, 'artifacts', appId, 'users', "shared_company", 'leave_requests'), (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setLeaveRequests(list);
+    });
+    const unsubHolidays = onSnapshot(collection(db, 'artifacts', appId, 'users', "shared_company", 'holidays'), (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      setHolidays(list);
+    });
+    return () => { unsubEmp(); unsubRec(); unsubSet(); unsubLeaves(); unsubHolidays(); };
   }, [user]);
 
   // --- Auto Generate Absent Records ---
@@ -166,6 +185,7 @@ export default function App() {
           let newRecords = [];
 
           for (const emp of employees) {
+              if (emp.isActive === false) continue;
               let startDay = 1;
               if (emp.createdAt) {
                   const cDate = new Date(emp.createdAt);
@@ -181,6 +201,9 @@ export default function App() {
 
               for (let d = startDay; d <= todayD; d++) {
                   if (emp.offDays?.includes(d)) continue;
+                  const isoDateStr = `${currentY}-${String(currentM).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                  if (holidays.some(h => h.date === isoDateStr)) continue;
+                  if (leaveRequests.some(l => l.employeeId === emp.id && l.status === 'approved' && isoDateStr >= l.startDate && isoDateStr <= l.endDate)) continue;
                   
                   const isPastDay = d < todayD;
                   const isTodayPastNoon = d === todayD && isPastNoon;
@@ -229,7 +252,7 @@ export default function App() {
       }, 5000); 
       
       return () => clearTimeout(timer);
-  }, [user, employees, records]);
+  }, [user, employees, records, holidays, leaveRequests]);
 
   // --- Admin Navigation Logic ---
   const handleTabChange = (tabName) => {
@@ -704,19 +727,30 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
     e.preventDefault();
     if (!newEmpName.trim() || !user) return;
     try {
+      const baseSalaryNum = Number(newEmpBaseSalary) || 0;
+      const liveInNum = Number(newEmpLiveInBenefit) || 0;
       if (editingEmpId) {
         await updateDoc(doc(db, 'artifacts', appId, 'users', "shared_company", 'employees', editingEmpId), {
-          name: newEmpName, position: newEmpPosition || 'ဝန်ထမ်း'
+          name: newEmpName,
+          position: newEmpPosition || 'ဝန်ထမ်း',
+          baseSalary: baseSalaryNum,
+          liveInBenefit: liveInNum
         });
         setEditingEmpId(null);
         showNotification('ဝန်ထမ်းအချက်အလက် ပြင်ဆင်ပြီးပါပြီရှင့်။');
       } else {
         await addDoc(collection(db, 'artifacts', appId, 'users', "shared_company", 'employees'), {
-          name: newEmpName, position: newEmpPosition || 'ဝန်ထမ်း', offDays: [], createdAt: Date.now()
+          name: newEmpName,
+          position: newEmpPosition || 'ဝန်ထမ်း',
+          baseSalary: baseSalaryNum,
+          liveInBenefit: liveInNum,
+          isActive: true,
+          offDays: [],
+          createdAt: Date.now()
         });
         showNotification('ဝန်ထမ်းအသစ် ထည့်သွင်းပြီးပါပြီရှင့်။');
       }
-      setNewEmpName(''); setNewEmpPosition('');
+      setNewEmpName(''); setNewEmpPosition(''); setNewEmpBaseSalary(''); setNewEmpLiveInBenefit('');
     } catch (err) {
       showNotification(editingEmpId ? 'ပြင်ဆင်ခြင်း မအောင်မြင်ပါရှင့်။' : 'ဝန်ထမ်းထည့်သွင်းခြင်း မအောင်မြင်ပါရှင့်။', 'error');
     }
@@ -725,7 +759,9 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
   const startEditEmployee = (emp) => {
     setEditingEmpId(emp.id);
     setNewEmpName(emp.name);
-    setNewEmpPosition(emp.position);
+    setNewEmpPosition(emp.position || '');
+    setNewEmpBaseSalary(emp.baseSalary ?? '');
+    setNewEmpLiveInBenefit(emp.liveInBenefit ?? '');
     window.scrollTo({ top: 0, behavior: 'smooth' }); 
   };
 
@@ -733,6 +769,39 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
     setEditingEmpId(null);
     setNewEmpName('');
     setNewEmpPosition('');
+    setNewEmpBaseSalary('');
+    setNewEmpLiveInBenefit('');
+  };
+
+  const handleConfirmOffboard = async (e) => {
+    e.preventDefault();
+    if (!user || !offboardEmp) return;
+    try {
+      await updateDoc(doc(db, 'artifacts', appId, 'users', "shared_company", 'employees', offboardEmp.id), {
+        isActive: false,
+        leftReason: offboardReason.trim() || 'အလုပ်ထွက်',
+        leftAt: Date.now()
+      });
+      showNotification(`${offboardEmp.name} ကို ထွက်သွားသူစာရင်းသို့ ပြောင်းရွှေ့ပြီးပါပြီ။ (မှတ်တမ်းများ ဆက်လက်ထားရှိပါမည်)`);
+      setOffboardEmp(null);
+      setOffboardReason('');
+    } catch (err) {
+      showNotification('လုပ်ဆောင်မှု မအောင်မြင်ပါ။', 'error');
+    }
+  };
+
+  const handleRestoreEmployee = async (emp) => {
+    if (!user) return;
+    try {
+      await updateDoc(doc(db, 'artifacts', appId, 'users', "shared_company", 'employees', emp.id), {
+        isActive: true,
+        leftReason: '',
+        leftAt: null
+      });
+      showNotification(`${emp.name} ကို လက်ရှိဝန်ထမ်းစာရင်းသို့ ပြန်လည်ထည့်သွင်းပြီးပါပြီ။`);
+    } catch (err) {
+      showNotification('ပြန်လည်ထည့်သွင်းမရပါ။', 'error');
+    }
   };
 
   const handleDeleteEmployee = async (id) => {
@@ -1282,15 +1351,17 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                 {editingEmpId ? <Edit2 className="w-5 h-5 text-indigo-500" /> : <UserPlus className="w-5 h-5 text-indigo-500" />}
                 {editingEmpId ? 'ဝန်ထမ်းအချက်အလက် ပြင်ဆင်ရန်' : 'ဝန်ထမ်းအသစ် ထည့်ရန်'}
               </h2>
-              <form onSubmit={handleAddOrEditEmployee} className="flex flex-col sm:flex-row gap-3">
-                <input type="text" placeholder="ဝန်ထမ်းအမည် (ဥပမာ - ကိုကို)" value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} className="flex-1 px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
-                <input type="text" placeholder="ရာထူး / ဌာန" value={newEmpPosition} onChange={(e) => setNewEmpPosition(e.target.value)} className="flex-1 px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <form onSubmit={handleAddOrEditEmployee} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <input type="text" placeholder="ဝန်ထမ်းအမည် (ဥပမာ - ကိုကို)" value={newEmpName} onChange={(e) => setNewEmpName(e.target.value)} className="px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+                <input type="text" placeholder="ရာထူး / ဌာန" value={newEmpPosition} onChange={(e) => setNewEmpPosition(e.target.value)} className="px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="number" min="0" placeholder="အခြေခံလစာ (ကျပ်)" value={newEmpBaseSalary} onChange={(e) => setNewEmpBaseSalary(e.target.value)} className="px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="number" min="0" placeholder="နေစား/ခံစားခွင့် (ကျပ်)" value={newEmpLiveInBenefit} onChange={(e) => setNewEmpLiveInBenefit(e.target.value)} className="px-4 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 <div className="flex gap-2">
-                  <button type="submit" className="bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-indigo-700 shadow-md whitespace-nowrap">
+                  <button type="submit" className="flex-1 bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-indigo-700 shadow-md whitespace-nowrap">
                     {editingEmpId ? 'သိမ်းမည်' : 'အသစ်ထည့်မည်'}
                   </button>
                   {editingEmpId && (
-                    <button type="button" onClick={cancelEdit} className="bg-slate-100 text-slate-600 px-4 py-2.5 rounded-lg font-medium hover:bg-slate-200 whitespace-nowrap">
+                    <button type="button" onClick={cancelEdit} className="bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg font-medium hover:bg-slate-200 whitespace-nowrap">
                       ပယ်ဖျက်
                     </button>
                   )}
@@ -1299,7 +1370,7 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
             </div>
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-lg font-bold flex items-center gap-2 text-slate-700"><Users className="w-5 h-5 text-indigo-500" /> ဝန်ထမ်းစာရင်း</h2>
+                <h2 className="text-lg font-bold flex items-center gap-2 text-slate-700"><Users className="w-5 h-5 text-indigo-500" /> လက်ရှိ ဝန်ထမ်းစာရင်း ({employees.filter(e => e.isActive !== false).length})</h2>
                 <span className="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full border border-indigo-100 font-medium">တစ်လလျှင် နားရက် - {offDaysLimit} ရက်</span>
               </div>
               <div className="overflow-x-auto">
@@ -1308,15 +1379,22 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                     <tr className="bg-slate-50 border-b border-slate-200">
                       <th className="p-3 font-semibold text-sm text-slate-600">အမည်</th>
                       <th className="p-3 font-semibold text-sm text-slate-600">ရာထူး</th>
+                      <th className="p-3 font-semibold text-sm text-slate-600">လစာ / နေစား</th>
                       <th className="p-3 font-semibold text-sm text-slate-600">လစဉ် နားရက်များ</th>
                       <th className="p-3 font-semibold text-sm text-slate-600 text-right">လုပ်ဆောင်ချက်</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {employees.map(emp => (
+                    {employees.filter(e => e.isActive !== false).map(emp => (
                       <tr key={emp.id} className={`border-b border-slate-100 hover:bg-slate-50 ${editingEmpId === emp.id ? 'bg-indigo-50' : ''}`}>
                         <td className="p-3 text-sm font-medium">{emp.name}</td>
                         <td className="p-3 text-sm text-slate-500">{emp.position}</td>
+                        <td className="p-3 text-xs">
+                          <div className="font-bold text-slate-700">{Number(emp.baseSalary || 0).toLocaleString()} ကျပ်</div>
+                          {Number(emp.liveInBenefit || 0) > 0 && (
+                            <div className="text-indigo-600">နေစား: {Number(emp.liveInBenefit).toLocaleString()}</div>
+                          )}
+                        </td>
                         <td className="p-3 text-sm text-indigo-600 font-medium">
                           {emp.offDays && emp.offDays.length > 0 ? emp.offDays.map(d => `${d} ရက်`).join('၊ ') : <span className="text-slate-400 italic font-normal">မသတ်မှတ်ရသေးပါ</span>}
                         </td>
@@ -1324,16 +1402,60 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                           <button onClick={() => openOffDaysModal(emp)} className="text-green-600 hover:text-green-800 p-2 rounded-lg hover:bg-green-50 transition-colors border border-transparent hover:border-green-100" title="နားရက် သတ်မှတ်မည်"><CalendarDays className="w-4 h-4" /></button>
                           <button onClick={() => setShowQrModal(emp)} className="text-indigo-600 hover:text-indigo-800 p-2 rounded-lg hover:bg-indigo-50 transition-colors border border-transparent hover:border-indigo-100" title="QR Code ကြည့်မည်"><QrCode className="w-4 h-4" /></button>
                           <button onClick={() => startEditEmployee(emp)} className="text-blue-500 hover:text-blue-700 p-2 rounded-lg hover:bg-blue-50 transition-colors border border-transparent hover:border-blue-100" title="ပြင်ဆင်မည်"><Edit2 className="w-4 h-4" /></button>
-                          <button onClick={() => handleDeleteEmployee(emp.id)} className="text-red-500 hover:text-red-700 p-2 rounded-lg hover:bg-red-50 transition-colors border border-transparent hover:border-red-100" title="ဖျက်မည်"><Trash2 className="w-4 h-4" /></button>
+                          <button onClick={() => { setOffboardEmp(emp); setOffboardReason(''); }} className="text-amber-600 hover:text-amber-800 p-2 rounded-lg hover:bg-amber-50 transition-colors border border-transparent hover:border-amber-100" title="ထွက်သွားသူအဖြစ် မှတ်မည်"><UserX className="w-4 h-4" /></button>
+                          <button onClick={() => handleDeleteEmployee(emp.id)} className="text-red-500 hover:text-red-700 p-2 rounded-lg hover:bg-red-50 transition-colors border border-transparent hover:border-red-100" title="အပြီးဖျက်မည်"><Trash2 className="w-4 h-4" /></button>
                         </td>
                       </tr>
                     ))}
-                    {employees.length === 0 && <tr><td colSpan="4" className="text-center p-4 text-slate-400 text-sm">ဝန်ထမ်း မရှိသေးပါရှင့်။</td></tr>}
+                    {employees.filter(e => e.isActive !== false).length === 0 && <tr><td colSpan="5" className="text-center p-4 text-slate-400 text-sm">ဝန်ထမ်း မရှိသေးပါရှင့်။</td></tr>}
                   </tbody>
                 </table>
               </div>
             </div>
+
+            {/* Archived / Resigned Staff Section */}
+            {employees.some(e => e.isActive === false) && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+                <div className="mb-4">
+                  <h2 className="text-base font-bold text-slate-700">ထွက်သွားသူများ ({employees.filter(e => e.isActive === false).length})</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">ထွက်သွားသူများကို ဖျက်မပါ။ တက်ရောက်မှုနှင့် လစာမှတ်တမ်းများကို ဆက်လက်ထားရှိပါသည်။</p>
+                </div>
+                <div className="space-y-2">
+                  {employees.filter(e => e.isActive === false).map(emp => (
+                    <div key={emp.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm">
+                      <div>
+                        <div className="font-bold text-slate-700">{emp.name} <span className="text-xs font-normal text-slate-400">({emp.position})</span></div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          အကြောင်းရင်း: {emp.leftReason || '—'}
+                          {emp.leftAt && ` · ${new Date(emp.leftAt).toLocaleDateString('en-GB')}`}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleRestoreEmployee(emp)}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> ပြန်ခန့်မည်
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+        )}
+
+        {/* TAB HR: Full HR Module */}
+        {activeTab === 'hr' && (
+          <HRModule
+            db={db}
+            appId={appId}
+            user={user}
+            employees={employees}
+            records={records}
+            leaveRequests={leaveRequests}
+            holidays={holidays}
+            showNotification={showNotification}
+          />
         )}
 
         {/* TAB 4: Reports */}
@@ -1614,11 +1736,43 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
         </div>
       )}
 
+      {/* Soft-Offboarding Modal */}
+      {offboardEmp && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-800 mb-1 flex items-center gap-2">
+              <UserX className="w-5 h-5 text-amber-600" /> ထွက်သွားသူအဖြစ် မှတ်မည်
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              <strong>{offboardEmp.name}</strong> ကို ထွက်သွားသူစာရင်းသို့ ပြောင်းရွှေ့ပါမည်။ တက်ရောက်မှုနှင့် လစာမှတ်တမ်းဟောင်းများ မပျက်စီးဘဲ ဆက်လက်ထားရှိပါမည်။
+            </p>
+            <form onSubmit={handleConfirmOffboard} className="space-y-4">
+              <input
+                type="text"
+                placeholder="ထွက်ရသည့် အကြောင်းရင်း"
+                value={offboardReason}
+                onChange={(e) => setOffboardReason(e.target.value)}
+                className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setOffboardEmp(null)} className="flex-1 py-2.5 bg-slate-100 text-slate-700 rounded-xl font-bold text-sm">
+                  ပယ်ဖျက်
+                </button>
+                <button type="submit" className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-sm">
+                  အတည်ပြုမည်
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Navigation */}
       <nav className="fixed bottom-0 w-full bg-white border-t border-slate-200 flex justify-around pb-safe z-10 shadow-[0_-4px_10px_-1px_rgb(0,0,0,0.1)] no-print">
         {[
           { id: 'attendance', icon: ScanLine, label: 'စာရင်းသွင်း' },
           { id: 'dashboard', icon: LayoutDashboard, label: 'ဒက်ရှ်ဘုတ်' },
+          { id: 'hr', icon: Briefcase, label: 'HR' },
           { id: 'employees', icon: Users, label: 'ဝန်ထမ်းများ' },
           { id: 'reports', icon: ClipboardList, label: 'အစီရင်ခံစာ' },
           { id: 'settings', icon: Settings, label: 'ဆက်တင်' }

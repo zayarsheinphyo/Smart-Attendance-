@@ -1,0 +1,402 @@
+import React, { useState, useMemo } from 'react';
+import { ChevronLeft, ChevronRight, Wallet, CheckCircle2, Printer, X } from 'lucide-react';
+import { doc, setDoc } from 'firebase/firestore';
+
+const shiftMonth = (monthStr, delta) => {
+  const [y, m] = monthStr.split('-').map(Number);
+  const dt = new Date(y, m - 1 + delta, 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+};
+
+export default function HRPayroll({
+  db,
+  appId,
+  employees,
+  records,
+  salaryAdvances,
+  payrollSettlements,
+  showNotification
+}) {
+  const [monthStr, setMonthStr] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  // Local edits per employee for bonus, deduction, note before settling
+  const [drafts, setDrafts] = useState({});
+  const [payslipEmp, setPayslipEmp] = useState(null);
+
+  const activeEmployees = useMemo(
+    () => employees.filter(e => e.isActive !== false),
+    [employees]
+  );
+
+  const [yStr, mStr] = monthStr.split('-');
+  const monthSuffix = `/${mStr}/${yStr}`;
+
+  // Build payroll rows for every active employee
+  const payrollRows = useMemo(() => {
+    return activeEmployees.map(emp => {
+      const settlementId = `${monthStr}_${emp.id}`;
+      const saved = payrollSettlements.find(s => s.id === settlementId);
+      const draft = drafts[settlementId] || {};
+
+      // Monthly attendance stats for display
+      const empMonthRecs = records.filter(r => r.employeeId === emp.id && r.date && r.date.endsWith(monthSuffix));
+      const absentCount = empMonthRecs.filter(r => r.isAbsent).length;
+      const lateMins = empMonthRecs.reduce((sum, r) => sum + (r.lateMinutes || 0), 0);
+      const presentCount = empMonthRecs.filter(r => !r.isAbsent).length;
+
+      // Salary advances for this month
+      const empAdvances = salaryAdvances.filter(
+        a => a.employeeId === emp.id && (a.month || a.date?.slice(0, 7)) === monthStr
+      );
+      const advanceTotal = empAdvances.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+
+      const baseSalary = Number(saved?.baseSalary ?? emp.baseSalary ?? 0);
+      const liveInBenefit = Number(saved?.liveInBenefit ?? emp.liveInBenefit ?? 0);
+      const bonus = draft.bonus !== undefined ? Number(draft.bonus || 0) : Number(saved?.bonus ?? 0);
+      const deduction = draft.deduction !== undefined ? Number(draft.deduction || 0) : Number(saved?.deduction ?? 0);
+      const note = draft.note !== undefined ? draft.note : (saved?.note || '');
+      const isSettled = Boolean(saved?.isSettled);
+
+      const totalAllowance = liveInBenefit + bonus - deduction;
+      const netPay = Math.max(0, baseSalary + totalAllowance - advanceTotal);
+
+      return {
+        emp,
+        settlementId,
+        baseSalary,
+        liveInBenefit,
+        bonus,
+        deduction,
+        advanceTotal,
+        totalAllowance,
+        netPay,
+        note,
+        isSettled,
+        settledAt: saved?.settledAt || null,
+        presentCount,
+        absentCount,
+        lateMins
+      };
+    });
+  }, [activeEmployees, records, salaryAdvances, payrollSettlements, drafts, monthStr, monthSuffix]);
+
+  // 5 Summary KPI totals
+  const totals = useMemo(() => {
+    return payrollRows.reduce(
+      (acc, r) => {
+        acc.base += r.baseSalary;
+        acc.allowance += r.totalAllowance;
+        acc.advance += r.advanceTotal;
+        acc.net += r.netPay;
+        if (r.isSettled) acc.settledCount += 1;
+        return acc;
+      },
+      { base: 0, allowance: 0, advance: 0, net: 0, settledCount: 0 }
+    );
+  }, [payrollRows]);
+
+  const updateDraft = (settlementId, field, value) => {
+    setDrafts(prev => ({
+      ...prev,
+      [settlementId]: {
+        ...(prev[settlementId] || {}),
+        [field]: value
+      }
+    }));
+  };
+
+  const handleSettle = async (row, nextSettled = true) => {
+    try {
+      await setDoc(
+        doc(db, 'artifacts', appId, 'users', 'shared_company', 'payroll_settlements', row.settlementId),
+        {
+          month: monthStr,
+          employeeId: row.emp.id,
+          employeeName: row.emp.name,
+          baseSalary: row.baseSalary,
+          liveInBenefit: row.liveInBenefit,
+          bonus: row.bonus,
+          deduction: row.deduction,
+          advanceTotal: row.advanceTotal,
+          netPay: row.netPay,
+          note: row.note,
+          isSettled: nextSettled,
+          settledAt: nextSettled ? Date.now() : null
+        },
+        { merge: true }
+      );
+      showNotification(
+        nextSettled
+          ? `${row.emp.name} အတွက် ${monthStr} လစာ ရှင်းပြီးကြောင်း မှတ်တမ်းတင်ပြီးပါပြီ။`
+          : `${row.emp.name} လစာ မှတ်တမ်းကို ပြန်ဖွင့်ပြီးပါပြီ။`
+      );
+    } catch (err) {
+      showNotification('လစာ မှတ်တမ်းတင်မရပါ။', 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Month Controls */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMonthStr(shiftMonth(monthStr, -1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 flex items-center gap-1"
+          >
+            <ChevronLeft className="w-4 h-4" /> ယခင်လ
+          </button>
+          <input
+            type="month"
+            value={monthStr}
+            onChange={(e) => e.target.value && setMonthStr(e.target.value)}
+            className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-slate-700"
+          />
+          <button
+            onClick={() => setMonthStr(shiftMonth(monthStr, 1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 flex items-center gap-1"
+          >
+            နောက်လ <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <button
+          onClick={() => {
+            const n = new Date();
+            setMonthStr(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`);
+          }}
+          className="px-4 py-1.5 rounded-lg bg-[#5B3EB5]/10 text-[#5B3EB5] hover:bg-[#5B3EB5]/20 text-xs font-bold"
+        >
+          ဒီလ
+        </button>
+      </div>
+
+      {/* 5 Summary KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
+          <div className="text-xs font-semibold text-slate-500">ဝန်ထမ်း</div>
+          <div className="text-xl font-extrabold text-slate-800 mt-1">{payrollRows.length} ဦး</div>
+          <div className="text-[11px] text-emerald-600 font-semibold">ရှင်းပြီး {totals.settledCount} ဦး</div>
+        </div>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
+          <div className="text-xs font-semibold text-slate-500">အခြေခံလစာ စုစုပေါင်း</div>
+          <div className="text-xl font-extrabold text-slate-800 mt-1">{totals.base.toLocaleString()}</div>
+          <div className="text-[11px] text-slate-400">ကျပ် ({monthStr})</div>
+        </div>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
+          <div className="text-xs font-semibold text-slate-500">ခံစားခွင့် စုစုပေါင်း</div>
+          <div className="text-xl font-extrabold text-indigo-600 mt-1">{totals.allowance.toLocaleString()}</div>
+          <div className="text-[11px] text-slate-400">နေစား + ဘောနပ်စ် − နုတ်ကြေး</div>
+        </div>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
+          <div className="text-xs font-semibold text-slate-500">လစာကြိုတင်</div>
+          <div className="text-xl font-extrabold text-rose-600 mt-1">− {totals.advance.toLocaleString()}</div>
+          <div className="text-[11px] text-slate-400">နုတ်ပြီး</div>
+        </div>
+        <div className="bg-[#5B3EB5] rounded-2xl shadow-md p-4 text-white col-span-2 md:col-span-1">
+          <div className="text-xs font-semibold text-white/80">ပေးရမည့် စုစုပေါင်း</div>
+          <div className="text-xl font-extrabold mt-1">{totals.net.toLocaleString()}</div>
+          <div className="text-[11px] text-white/75">ကျပ်</div>
+        </div>
+      </div>
+
+      {/* Per-Staff Payroll Cards */}
+      {payrollRows.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 text-center text-slate-400 text-sm">
+          ဝန်ထမ်း မရှိသေးပါ။
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {payrollRows.map(row => (
+            <div
+              key={row.emp.id}
+              className={`bg-white rounded-2xl shadow-sm border p-5 transition-all ${
+                row.isSettled ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-100'
+              }`}
+            >
+              {/* Card Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-base font-bold text-slate-800">{row.emp.name}</h4>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                      {row.emp.position || 'ဝန်ထမ်း'}
+                    </span>
+                    {row.isSettled && (
+                      <span className="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> ရှင်းပြီး
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    တက်ရက် {row.presentCount} ရက် · ပျက်ရက် {row.absentCount} ရက် · နောက်ကျ {row.lateMins} မိနစ်
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-slate-400 font-semibold">ပေးရမည့် စုစုပေါင်း</div>
+                  <div className="text-xl font-extrabold text-[#5B3EB5]">{row.netPay.toLocaleString()} ကျပ်</div>
+                </div>
+              </div>
+
+              {/* Line Items Breakdown */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 py-4 text-sm">
+                <div className="p-2.5 rounded-xl bg-slate-50">
+                  <div className="text-[11px] text-slate-500 font-semibold">အခြေခံလစာ</div>
+                  <div className="font-bold text-slate-800 mt-0.5">{row.baseSalary.toLocaleString()} ကျပ်</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50">
+                  <div className="text-[11px] text-slate-500 font-semibold">နေစား / ခံစားခွင့်</div>
+                  <div className="font-bold text-slate-800 mt-0.5">+ {row.liveInBenefit.toLocaleString()} ကျပ်</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-emerald-50/60">
+                  <label className="block text-[11px] text-emerald-700 font-semibold mb-0.5">ဘောနပ်စ် / ကော်မရှင် (+)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={row.isSettled}
+                    value={row.bonus}
+                    onChange={(e) => updateDraft(row.settlementId, 'bonus', e.target.value)}
+                    className="w-full px-2 py-1 text-xs font-bold bg-white border border-emerald-200 rounded-lg disabled:bg-slate-100"
+                  />
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50/60">
+                  <label className="block text-[11px] text-amber-800 font-semibold mb-0.5">နုတ်ကြေး / ဒဏ်ကြေး (−)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={row.isSettled}
+                    value={row.deduction}
+                    onChange={(e) => updateDraft(row.settlementId, 'deduction', e.target.value)}
+                    className="w-full px-2 py-1 text-xs font-bold bg-white border border-amber-200 rounded-lg disabled:bg-slate-100"
+                  />
+                </div>
+                <div className="p-2.5 rounded-xl bg-rose-50/70">
+                  <div className="text-[11px] text-rose-700 font-semibold">လစာကြိုတင် (−)</div>
+                  <div className="font-bold text-rose-600 mt-0.5">− {row.advanceTotal.toLocaleString()} ကျပ်</div>
+                </div>
+              </div>
+
+              {/* Settlement Footer */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
+                <input
+                  type="text"
+                  placeholder="မှတ်ချက် (မဖြစ်မနေ မဟုတ်)"
+                  disabled={row.isSettled}
+                  value={row.note}
+                  onChange={(e) => updateDraft(row.settlementId, 'note', e.target.value)}
+                  className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#5B3EB5] disabled:opacity-70"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayslipEmp(row)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Payslip
+                  </button>
+                  {row.isSettled ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSettle(row, false)}
+                      className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                    >
+                      ပြန်ပြင်မည်
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSettle(row, true)}
+                      className="px-4 py-2 rounded-xl bg-[#5B3EB5] hover:bg-[#4c3299] text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Wallet className="w-3.5 h-3.5" /> လစာ ရှင်းပြီး
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Printable Payslip Modal */}
+      {payslipEmp && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4 no-print">
+              <h3 className="text-lg font-bold text-slate-800">လစာဖြတ်ပိုင်း (Payslip)</h3>
+              <button onClick={() => setPayslipEmp(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div id="printable-report" className="p-4 border border-slate-200 rounded-2xl space-y-3 text-sm">
+              <div className="text-center border-b border-slate-200 pb-3">
+                <div className="font-extrabold text-base text-[#5B3EB5]">SMART ATTENDANCE · PAYSLIP</div>
+                <div className="text-xs text-slate-500 mt-0.5">လစာကာလ — {monthStr}</div>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">ဝန်ထမ်းအမည်</span>
+                <span className="font-bold text-slate-800">{payslipEmp.emp.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">ရာထူး</span>
+                <span className="font-semibold text-slate-700">{payslipEmp.emp.position || 'ဝန်ထမ်း'}</span>
+              </div>
+              <div className="flex justify-between text-xs text-slate-500 border-b border-slate-100 pb-2">
+                <span>တက်ရက်: {payslipEmp.presentCount}</span>
+                <span>ပျက်ရက်: {payslipEmp.absentCount}</span>
+                <span>နောက်ကျ: {payslipEmp.lateMins} မိနစ်</span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">အခြေခံလစာ</span>
+                  <span className="font-semibold">{payslipEmp.baseSalary.toLocaleString()} ကျပ်</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">နေစား / ခံစားခွင့်</span>
+                  <span className="font-semibold">+ {payslipEmp.liveInBenefit.toLocaleString()} ကျပ်</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">ဘောနပ်စ် / ကော်မရှင်</span>
+                  <span className="font-semibold text-emerald-600">+ {payslipEmp.bonus.toLocaleString()} ကျပ်</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">နုတ်ကြေး / ဒဏ်ကြေး</span>
+                  <span className="font-semibold text-amber-600">− {payslipEmp.deduction.toLocaleString()} ကျပ်</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">လစာကြိုတင်</span>
+                  <span className="font-semibold text-rose-600">− {payslipEmp.advanceTotal.toLocaleString()} ကျပ်</span>
+                </div>
+              </div>
+              <div className="flex justify-between pt-3 border-t border-slate-200 text-base font-extrabold text-[#5B3EB5]">
+                <span>စုစုပေါင်း ရရှိငွေ</span>
+                <span>{payslipEmp.netPay.toLocaleString()} ကျပ်</span>
+              </div>
+              {payslipEmp.note && (
+                <div className="text-xs text-slate-500 pt-1">မှတ်ချက်: {payslipEmp.note}</div>
+              )}
+            </div>
+
+            <div className="flex gap-2 mt-4 no-print">
+              <button
+                onClick={() => setPayslipEmp(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm"
+              >
+                ပိတ်မည်
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 rounded-xl bg-[#5B3EB5] text-white font-bold text-sm flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" /> Print ထုတ်မည်
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
