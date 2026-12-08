@@ -28,7 +28,6 @@ function getIframeCss(paperSize) {
   if (paperSize === '80mm') {
     return `
       @page {
-        size: 80mm 80mm;
         margin: 0mm;
       }
       * {
@@ -37,14 +36,15 @@ function getIframeCss(paperSize) {
         padding: 0;
       }
       html, body {
-        width: 72mm;
-        max-width: 72mm;
-        margin: 0 auto;
-        padding: 2mm 1.5mm;
+        width: 70mm;
+        max-width: 100%;
+        height: auto;
+        margin: 0;
+        padding: 2mm 1.5mm 4mm 1.5mm;
         background: #ffffff;
         color: #000000;
         font-family: 'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif;
-        font-size: 10.5px;
+        font-size: 11px;
         line-height: 1.35;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
