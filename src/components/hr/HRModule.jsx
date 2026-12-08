@@ -148,6 +148,7 @@ export default function HRModule({
           employees={employees}
           records={records}
           leaveRequests={leaveRequests}
+          holidays={holidays}
           salaryAdvances={salaryAdvances}
           payrollSettlements={payrollSettlements}
           deductionRates={deductionRates}
