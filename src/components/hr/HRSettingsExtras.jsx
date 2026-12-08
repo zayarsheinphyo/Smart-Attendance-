@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Banknote, CalendarOff, Plus, Trash2, Calculator, Save } from 'lucide-react';
-import { collection, addDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, addDoc, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 
 const getTodayIso = () => {
   const n = new Date();
@@ -21,16 +21,26 @@ export default function HRSettingsExtras({
 }) {
   const activeEmployees = employees.filter(e => e.isActive !== false);
 
-  // Local state for deduction rates
+  // Local state for deduction rates (supports Global Default OR per-employee)
+  const [dedEmpId, setDedEmpId] = useState('');
   const [absentInput, setAbsentInput] = useState(absentDeduction ?? 0);
   const [leaveInput, setLeaveInput] = useState(leaveDeduction ?? 0);
   const [lateInput, setLateInput] = useState(lateDeduction ?? 0);
 
   useEffect(() => {
-    setAbsentInput(absentDeduction ?? 0);
-    setLeaveInput(leaveDeduction ?? 0);
-    setLateInput(lateDeduction ?? 0);
-  }, [absentDeduction, leaveDeduction, lateDeduction]);
+    if (!dedEmpId) {
+      setAbsentInput(absentDeduction ?? 0);
+      setLeaveInput(leaveDeduction ?? 0);
+      setLateInput(lateDeduction ?? 0);
+    } else {
+      const emp = employees.find(e => e.id === dedEmpId);
+      if (emp) {
+        setAbsentInput(emp.absentDeduction ?? absentDeduction ?? 0);
+        setLeaveInput(emp.leaveDeduction ?? leaveDeduction ?? 0);
+        setLateInput(emp.lateDeduction ?? lateDeduction ?? 0);
+      }
+    }
+  }, [dedEmpId, employees, absentDeduction, leaveDeduction, lateDeduction]);
 
   // Salary Advance form
   const [advEmpId, setAdvEmpId] = useState('');
@@ -49,12 +59,23 @@ export default function HRSettingsExtras({
 
   const handleSaveDeductions = async (e) => {
     e.preventDefault();
-    await updateSettings({
+    const payload = {
       absentDeduction: Math.max(0, Number(absentInput) || 0),
       leaveDeduction: Math.max(0, Number(leaveInput) || 0),
       lateDeduction: Math.max(0, Number(lateInput) || 0)
-    });
-    showNotification('နုတ်ကြေး နှုန်းထားများ သိမ်းဆည်းပြီးပါပြီ။');
+    };
+    try {
+      if (!dedEmpId) {
+        await updateSettings(payload);
+        showNotification('အားလုံးအတွက် (Default) နုတ်ကြေး နှုန်းထားများ သိမ်းဆည်းပြီးပါပြီ။');
+      } else {
+        const emp = employees.find(x => x.id === dedEmpId);
+        await updateDoc(doc(db, 'artifacts', appId, 'users', 'shared_company', 'employees', dedEmpId), payload);
+        showNotification(`${emp?.name || 'ဝန်ထမ်း'} အတွက် နုတ်ကြေး နှုန်းထားများ သိမ်းဆည်းပြီးပါပြီ။`);
+      }
+    } catch (err) {
+      showNotification('နုတ်ကြေး နှုန်းထား သိမ်းဆည်းမရပါ။', 'error');
+    }
   };
 
   const handleAddAdvance = async (e) => {
@@ -132,6 +153,24 @@ export default function HRSettingsExtras({
         </div>
 
         <form onSubmit={handleSaveDeductions} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              ဝန်ထမ်း ရွေးချယ်ရန် (တစ်ဦးချင်း မတူညီသော နုတ်ကြေး သတ်မှတ်နိုင်သည်)
+            </label>
+            <select
+              value={dedEmpId}
+              onChange={(e) => setDedEmpId(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#5B3EB5]"
+            >
+              <option value="">— အားလုံးအတွက် (Default နှုန်းထား) —</option>
+              {activeEmployees.map(e => (
+                <option key={e.id} value={e.id}>
+                  {e.name} ({e.position || 'ဝန်ထမ်း'}) {e.baseSalary ? `· လစာ ${Number(e.baseSalary).toLocaleString()}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -189,9 +228,50 @@ export default function HRSettingsExtras({
             type="submit"
             className="w-full sm:w-auto px-6 py-2.5 bg-[#5B3EB5] hover:bg-[#4c3299] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
           >
-            <Save className="w-4 h-4" /> နုတ်ကြေး နှုန်းထားများ သိမ်းမည်
+            <Save className="w-4 h-4" /> {dedEmpId ? 'ရွေးထားသော ဝန်ထမ်းအတွက် သိမ်းမည်' : 'Default နှုန်းထား သိမ်းမည်'}
           </button>
         </form>
+
+        {/* Per-Employee Current Deduction Rates Summary */}
+        {activeEmployees.length > 0 && (
+          <div className="mt-5 pt-4 border-t border-slate-100">
+            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2.5">
+              ဝန်ထမ်းတစ်ဦးချင်း လက်ရှိ နုတ်ကြေးနှုန်းထားများ (နှိပ်၍ ပြင်နိုင်သည်)
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {activeEmployees.map(emp => {
+                const aRate = emp.absentDeduction ?? absentDeduction ?? 0;
+                const lRate = emp.leaveDeduction ?? leaveDeduction ?? 0;
+                const ltRate = emp.lateDeduction ?? lateDeduction ?? 0;
+                const isCustom = emp.absentDeduction !== undefined || emp.leaveDeduction !== undefined || emp.lateDeduction !== undefined;
+                return (
+                  <button
+                    key={emp.id}
+                    type="button"
+                    onClick={() => setDedEmpId(emp.id)}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      dedEmpId === emp.id
+                        ? 'border-[#5B3EB5] bg-[#5B3EB5]/5 ring-1 ring-[#5B3EB5]/30'
+                        : 'border-slate-100 bg-slate-50 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm text-slate-800">{emp.name}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isCustom ? 'bg-indigo-100 text-[#5B3EB5]' : 'bg-slate-200 text-slate-600'}`}>
+                        {isCustom ? 'သီးသန့်' : 'Default'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                      <span>ပျက်: <strong className="text-red-600">{Number(aRate).toLocaleString()}</strong></span>
+                      <span>ခွင့်: <strong className="text-amber-600">{Number(lRate).toLocaleString()}</strong></span>
+                      <span>နောက်ကျ: <strong className="text-orange-600">{Number(ltRate).toLocaleString()}</strong>/m</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 2. Salary Advance Card */}

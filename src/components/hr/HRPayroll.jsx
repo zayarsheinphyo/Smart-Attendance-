@@ -65,10 +65,10 @@ export default function HRPayroll({
       const presentCount = empMonthRecs.filter(r => !r.isAbsent).length;
       const leaveDays = countApprovedLeaveDaysInMonth(leaveRequests, emp.id, monthStr);
 
-      // Automatic deductions from Settings rates
-      const absentRate = Number(deductionRates?.absentDeduction || 0);
-      const leaveRate = Number(deductionRates?.leaveDeduction || 0);
-      const lateRate = Number(deductionRates?.lateDeduction || 0);
+      // Automatic deductions (Employee-specific rate first, fallback to global Settings default)
+      const absentRate = Number(emp.absentDeduction ?? deductionRates?.absentDeduction ?? 0);
+      const leaveRate = Number(emp.leaveDeduction ?? deductionRates?.leaveDeduction ?? 0);
+      const lateRate = Number(emp.lateDeduction ?? deductionRates?.lateDeduction ?? 0);
 
       const autoAbsentDed = saved?.isSettled ? Number(saved?.autoAbsentDed ?? 0) : absentCount * absentRate;
       const autoLeaveDed = saved?.isSettled ? Number(saved?.autoLeaveDed ?? 0) : leaveDays * leaveRate;
