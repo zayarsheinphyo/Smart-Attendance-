@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Wallet, CheckCircle2, Printer, X } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
+import PrintPortal, { getSavedPrintSize, savePrintSize, triggerPrint } from '../PrintPortal';
 
 const shiftMonth = (monthStr, delta) => {
   const [y, m] = monthStr.split('-').map(Number);
@@ -43,6 +44,191 @@ export default function HRPayroll({
   // Local edits per employee for bonus, deduction, note before settling
   const [drafts, setDrafts] = useState({});
   const [payslipEmp, setPayslipEmp] = useState(null);
+  const [printSize, setPrintSize] = useState(getSavedPrintSize);
+
+  const handlePrintSizeChange = (size) => {
+    setPrintSize(size);
+    savePrintSize(size);
+  };
+
+  const renderPayslipContent = (row, size) => {
+    const printedAt = new Date().toLocaleString('en-GB', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: true
+    });
+
+    if (size === '80mm') {
+      return (
+        <div className="mx-auto w-full max-w-[290px] bg-white text-black font-sans text-[11px] leading-snug p-2">
+          <div className="text-center border-b border-dashed border-black pb-2 mb-2">
+            <div className="font-extrabold text-[13px] tracking-wide">SMART ATTENDANCE</div>
+            <div className="font-bold text-[11px]">လစာဖြတ်ပိုင်း (PAYSLIP)</div>
+            <div className="text-[10px]">လစာကာလ: {monthStr}</div>
+          </div>
+
+          <div className="space-y-0.5 mb-2">
+            <div className="flex justify-between">
+              <span>ဝန်ထမ်း:</span>
+              <span className="font-bold">{row.emp.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>ရာထူး:</span>
+              <span>{row.emp.position || 'ဝန်ထမ်း'}</span>
+            </div>
+          </div>
+
+          <div className="border-y border-dashed border-black py-1.5 mb-2 text-[10px] flex justify-between">
+            <span>တက်:{row.presentCount}</span>
+            <span>ပျက်:{row.absentCount}</span>
+            <span>ခွင့်:{row.leaveDays}</span>
+            <span>နောက်ကျ:{row.lateMins}m</span>
+          </div>
+
+          <div className="space-y-1 mb-2">
+            <div className="flex justify-between">
+              <span>အခြေခံလစာ</span>
+              <span className="font-semibold">{row.baseSalary.toLocaleString()}</span>
+            </div>
+            {row.liveInBenefit > 0 && (
+              <div className="flex justify-between">
+                <span>နေစား / ခံစားခွင့်</span>
+                <span>+{row.liveInBenefit.toLocaleString()}</span>
+              </div>
+            )}
+            {row.bonus > 0 && (
+              <div className="flex justify-between">
+                <span>ဘောနပ်စ် / ကော်မရှင်</span>
+                <span>+{row.bonus.toLocaleString()}</span>
+              </div>
+            )}
+            {row.autoAbsentDed > 0 && (
+              <div className="flex justify-between">
+                <span>ပျက်ရက်နုတ် ({row.absentCount}ရက်)</span>
+                <span>-{row.autoAbsentDed.toLocaleString()}</span>
+              </div>
+            )}
+            {row.autoLeaveDed > 0 && (
+              <div className="flex justify-between">
+                <span>ခွင့်နုတ် ({row.leaveDays}ရက်)</span>
+                <span>-{row.autoLeaveDed.toLocaleString()}</span>
+              </div>
+            )}
+            {row.autoLateDed > 0 && (
+              <div className="flex justify-between">
+                <span>နောက်ကျနုတ် ({row.lateMins}m)</span>
+                <span>-{row.autoLateDed.toLocaleString()}</span>
+              </div>
+            )}
+            {row.deduction > 0 && (
+              <div className="flex justify-between">
+                <span>အခြားနုတ်ကြေး</span>
+                <span>-{row.deduction.toLocaleString()}</span>
+              </div>
+            )}
+            {row.advanceTotal > 0 && (
+              <div className="flex justify-between">
+                <span>လစာကြိုတင်</span>
+                <span>-{row.advanceTotal.toLocaleString()}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t-2 border-dashed border-black pt-2 flex justify-between items-center font-extrabold text-[13px]">
+            <span>စုစုပေါင်း ရရှိငွေ</span>
+            <span>{row.netPay.toLocaleString()} ကျပ်</span>
+          </div>
+
+          {row.note && (
+            <div className="mt-2 pt-1.5 border-t border-dashed border-black text-[10px]">
+              မှတ်ချက်: {row.note}
+            </div>
+          )}
+
+          <div className="mt-3 pt-2 border-t border-dashed border-black text-center text-[9px]">
+            <div>Printed: {printedAt}</div>
+            <div className="mt-4 flex justify-between px-1">
+              <span>ပေးသူ: _________</span>
+              <span>လက်ခံသူ: _________</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="p-5 border border-slate-200 rounded-2xl space-y-3 text-sm bg-white">
+        <div className="text-center border-b border-slate-200 pb-3">
+          <div className="font-extrabold text-base text-[#5B3EB5]">SMART ATTENDANCE · PAYSLIP</div>
+          <div className="text-xs text-slate-500 mt-0.5">လစာကာလ — {monthStr}</div>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-500">ဝန်ထမ်းအမည်</span>
+          <span className="font-bold text-slate-800">{row.emp.name}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-500">ရာထူး</span>
+          <span className="font-semibold text-slate-700">{row.emp.position || 'ဝန်ထမ်း'}</span>
+        </div>
+        <div className="flex justify-between text-xs text-slate-500 border-b border-slate-100 pb-2">
+          <span>တက်ရက်: {row.presentCount}</span>
+          <span>ပျက်ရက်: {row.absentCount}</span>
+          <span>ခွင့်: {row.leaveDays}</span>
+          <span>နောက်ကျ: {row.lateMins} မိနစ်</span>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex justify-between">
+            <span className="text-slate-600">အခြေခံလစာ</span>
+            <span className="font-semibold">{row.baseSalary.toLocaleString()} ကျပ်</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">နေစား / ခံစားခွင့်</span>
+            <span className="font-semibold">+ {row.liveInBenefit.toLocaleString()} ကျပ်</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">ဘောနပ်စ် / ကော်မရှင်</span>
+            <span className="font-semibold text-emerald-600">+ {row.bonus.toLocaleString()} ကျပ်</span>
+          </div>
+          {row.autoAbsentDed > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">ပျက်ရက် နုတ်ကြေး ({row.absentCount} ရက်)</span>
+              <span className="font-semibold text-red-600">− {row.autoAbsentDed.toLocaleString()} ကျပ်</span>
+            </div>
+          )}
+          {row.autoLeaveDed > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">ခွင့် နုတ်ကြေး ({row.leaveDays} ရက်)</span>
+              <span className="font-semibold text-amber-600">− {row.autoLeaveDed.toLocaleString()} ကျပ်</span>
+            </div>
+          )}
+          {row.autoLateDed > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-600">နောက်ကျ နုတ်ကြေး ({row.lateMins} မိနစ်)</span>
+              <span className="font-semibold text-orange-600">− {row.autoLateDed.toLocaleString()} ကျပ်</span>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <span className="text-slate-600">အခြား နုတ်ကြေး</span>
+            <span className="font-semibold text-amber-600">− {row.deduction.toLocaleString()} ကျပ်</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">လစာကြိုတင်</span>
+            <span className="font-semibold text-rose-600">− {row.advanceTotal.toLocaleString()} ကျပ်</span>
+          </div>
+        </div>
+        <div className="flex justify-between pt-3 border-t border-slate-200 text-base font-extrabold text-[#5B3EB5]">
+          <span>စုစုပေါင်း ရရှိငွေ</span>
+          <span>{row.netPay.toLocaleString()} ကျပ်</span>
+        </div>
+        {row.note && (
+          <div className="text-xs text-slate-500 pt-1">မှတ်ချက်: {row.note}</div>
+        )}
+        <div className="hidden print:flex justify-between pt-8 text-xs text-slate-600">
+          <div>လစာပေးသူ: _____________________</div>
+          <div>လက်ခံသူ: _____________________</div>
+        </div>
+      </div>
+    );
+  };
 
   const activeEmployees = useMemo(
     () => employees.filter(e => e.isActive !== false),
@@ -466,83 +652,47 @@ export default function HRPayroll({
 
       {/* Printable Payslip Modal */}
       {payslipEmp && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4 no-print">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold text-slate-800">လစာဖြတ်ပိုင်း (Payslip)</h3>
               <button onClick={() => setPayslipEmp(null)} className="text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div id="printable-report" className="p-4 border border-slate-200 rounded-2xl space-y-3 text-sm">
-              <div className="text-center border-b border-slate-200 pb-3">
-                <div className="font-extrabold text-base text-[#5B3EB5]">SMART ATTENDANCE · PAYSLIP</div>
-                <div className="text-xs text-slate-500 mt-0.5">လစာကာလ — {monthStr}</div>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">ဝန်ထမ်းအမည်</span>
-                <span className="font-bold text-slate-800">{payslipEmp.emp.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">ရာထူး</span>
-                <span className="font-semibold text-slate-700">{payslipEmp.emp.position || 'ဝန်ထမ်း'}</span>
-              </div>
-              <div className="flex justify-between text-xs text-slate-500 border-b border-slate-100 pb-2">
-                <span>တက်ရက်: {payslipEmp.presentCount}</span>
-                <span>ပျက်ရက်: {payslipEmp.absentCount}</span>
-                <span>နောက်ကျ: {payslipEmp.lateMins} မိနစ်</span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">အခြေခံလစာ</span>
-                  <span className="font-semibold">{payslipEmp.baseSalary.toLocaleString()} ကျပ်</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">နေစား / ခံစားခွင့်</span>
-                  <span className="font-semibold">+ {payslipEmp.liveInBenefit.toLocaleString()} ကျပ်</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">ဘောနပ်စ် / ကော်မရှင်</span>
-                  <span className="font-semibold text-emerald-600">+ {payslipEmp.bonus.toLocaleString()} ကျပ်</span>
-                </div>
-                {payslipEmp.autoAbsentDed > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">ပျက်ရက် နုတ်ကြေး ({payslipEmp.absentCount} ရက်)</span>
-                    <span className="font-semibold text-red-600">− {payslipEmp.autoAbsentDed.toLocaleString()} ကျပ်</span>
-                  </div>
-                )}
-                {payslipEmp.autoLeaveDed > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">ခွင့် နုတ်ကြေး ({payslipEmp.leaveDays} ရက်)</span>
-                    <span className="font-semibold text-amber-600">− {payslipEmp.autoLeaveDed.toLocaleString()} ကျပ်</span>
-                  </div>
-                )}
-                {payslipEmp.autoLateDed > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">နောက်ကျ နုတ်ကြေး ({payslipEmp.lateMins} မိနစ်)</span>
-                    <span className="font-semibold text-orange-600">− {payslipEmp.autoLateDed.toLocaleString()} ကျပ်</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-slate-600">အခြား နုတ်ကြေး</span>
-                  <span className="font-semibold text-amber-600">− {payslipEmp.deduction.toLocaleString()} ကျပ်</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">လစာကြိုတင်</span>
-                  <span className="font-semibold text-rose-600">− {payslipEmp.advanceTotal.toLocaleString()} ကျပ်</span>
-                </div>
-              </div>
-              <div className="flex justify-between pt-3 border-t border-slate-200 text-base font-extrabold text-[#5B3EB5]">
-                <span>စုစုပေါင်း ရရှိငွေ</span>
-                <span>{payslipEmp.netPay.toLocaleString()} ကျပ်</span>
-              </div>
-              {payslipEmp.note && (
-                <div className="text-xs text-slate-500 pt-1">မှတ်ချက်: {payslipEmp.note}</div>
-              )}
+            {/* Paper Size Selector */}
+            <div className="flex items-center justify-between gap-2 bg-slate-100 p-1.5 rounded-xl mb-4">
+              <button
+                type="button"
+                onClick={() => handlePrintSizeChange('a4')}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  printSize === 'a4'
+                    ? 'bg-white text-[#5B3EB5] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-800'
+                }`}
+              >
+                A4 / ရိုးရိုး Printer
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintSizeChange('80mm')}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  printSize === '80mm'
+                    ? 'bg-white text-[#5B3EB5] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-800'
+                }`}
+              >
+                80mm POS Printer
+              </button>
             </div>
 
-            <div className="flex gap-2 mt-4 no-print">
+            {/* Live Preview */}
+            <div className={printSize === '80mm' ? 'bg-slate-50 p-3 rounded-2xl border border-slate-200 flex justify-center' : ''}>
+              {renderPayslipContent(payslipEmp, printSize)}
+            </div>
+
+            <div className="flex gap-2 mt-4">
               <button
                 onClick={() => setPayslipEmp(null)}
                 className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm"
@@ -550,13 +700,18 @@ export default function HRPayroll({
                 ပိတ်မည်
               </button>
               <button
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 rounded-xl bg-[#5B3EB5] text-white font-bold text-sm flex items-center justify-center gap-1.5"
+                onClick={() => triggerPrint(printSize)}
+                className="flex-1 py-2.5 rounded-xl bg-[#5B3EB5] hover:bg-[#4c3299] text-white font-bold text-sm flex items-center justify-center gap-1.5"
               >
-                <Printer className="w-4 h-4" /> Print ထုတ်မည်
+                <Printer className="w-4 h-4" /> Print ထုတ်မည် ({printSize === '80mm' ? '80mm' : 'A4'})
               </button>
             </div>
           </div>
+
+          {/* Dedicated Portal for clean A4 / 80mm POS Printing */}
+          <PrintPortal paperSize={printSize}>
+            {renderPayslipContent(payslipEmp, printSize)}
+          </PrintPortal>
         </div>
       )}
     </div>
