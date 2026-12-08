@@ -22,12 +22,14 @@ function buildPrintCss(paperSize) {
   if (paperSize === '80mm') {
     return `
       @page {
-        size: 80mm auto;
+        size: 80mm 80mm;
         margin: 2mm;
       }
       @media print {
         html, body {
-          width: 80mm !important;
+          width: 100% !important;
+          max-width: 80mm !important;
+          height: auto !important;
           margin: 0 !important;
           padding: 0 !important;
           background: #ffffff !important;
@@ -42,18 +44,20 @@ function buildPrintCss(paperSize) {
         }
         #smart-print-portal {
           display: block !important;
-          width: 72mm !important;
-          max-width: 72mm !important;
-          margin: 0 auto !important;
-          padding: 2mm 0 !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          box-sizing: border-box !important;
           color: #000000 !important;
           background: #ffffff !important;
-          font-size: 11px !important;
-          line-height: 1.35 !important;
+          font-size: 10px !important;
+          line-height: 1.25 !important;
         }
         #smart-print-portal * {
           color: #000000 !important;
           box-shadow: none !important;
+          box-sizing: border-box !important;
         }
       }
     `;

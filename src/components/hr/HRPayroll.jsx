@@ -59,32 +59,25 @@ export default function HRPayroll({
 
     if (size === '80mm') {
       return (
-        <div className="mx-auto w-full max-w-[290px] bg-white text-black font-sans text-[11px] leading-snug p-2">
-          <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-            <div className="font-extrabold text-[13px] tracking-wide">SMART ATTENDANCE</div>
-            <div className="font-bold text-[11px]">လစာဖြတ်ပိုင်း (PAYSLIP)</div>
-            <div className="text-[10px]">လစာကာလ: {monthStr}</div>
+        <div className="w-full max-w-[76mm] print:max-w-full mx-auto bg-white text-black font-sans text-[10px] leading-tight p-1 print:p-0">
+          <div className="text-center border-b border-dashed border-black pb-1 mb-1">
+            <div className="font-extrabold text-[12px] tracking-wide">SMART ATTENDANCE · PAYSLIP</div>
+            <div className="text-[9px]">လစာကာလ: {monthStr} | {printedAt}</div>
           </div>
 
-          <div className="space-y-0.5 mb-2">
-            <div className="flex justify-between">
-              <span>ဝန်ထမ်း:</span>
-              <span className="font-bold">{row.emp.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>ရာထူး:</span>
-              <span>{row.emp.position || 'ဝန်ထမ်း'}</span>
-            </div>
+          <div className="flex justify-between items-baseline mb-1">
+            <span className="font-bold text-[11px]">{row.emp.name}</span>
+            <span className="text-[9px]">{row.emp.position || 'ဝန်ထမ်း'}</span>
           </div>
 
-          <div className="border-y border-dashed border-black py-1.5 mb-2 text-[10px] flex justify-between">
+          <div className="border-y border-dashed border-black py-0.5 mb-1 text-[9px] flex justify-between">
             <span>တက်:{row.presentCount}</span>
             <span>ပျက်:{row.absentCount}</span>
             <span>ခွင့်:{row.leaveDays}</span>
             <span>နောက်ကျ:{row.lateMins}m</span>
           </div>
 
-          <div className="space-y-1 mb-2">
+          <div className="space-y-0.5 mb-1">
             <div className="flex justify-between">
               <span>အခြေခံလစာ</span>
               <span className="font-semibold">{row.baseSalary.toLocaleString()}</span>
@@ -133,23 +126,20 @@ export default function HRPayroll({
             )}
           </div>
 
-          <div className="border-t-2 border-dashed border-black pt-2 flex justify-between items-center font-extrabold text-[13px]">
+          <div className="border-t-2 border-dashed border-black pt-1 flex justify-between items-center font-extrabold text-[12px]">
             <span>စုစုပေါင်း ရရှိငွေ</span>
             <span>{row.netPay.toLocaleString()} ကျပ်</span>
           </div>
 
           {row.note && (
-            <div className="mt-2 pt-1.5 border-t border-dashed border-black text-[10px]">
+            <div className="mt-1 pt-0.5 border-t border-dashed border-black text-[9px] truncate">
               မှတ်ချက်: {row.note}
             </div>
           )}
 
-          <div className="mt-3 pt-2 border-t border-dashed border-black text-center text-[9px]">
-            <div>Printed: {printedAt}</div>
-            <div className="mt-4 flex justify-between px-1">
-              <span>ပေးသူ: _________</span>
-              <span>လက်ခံသူ: _________</span>
-            </div>
+          <div className="mt-2 pt-1 border-t border-dashed border-black flex justify-between text-[9px]">
+            <span>ပေးသူ: _________</span>
+            <span>လက်ခံသူ: _________</span>
           </div>
         </div>
       );
@@ -683,7 +673,7 @@ export default function HRPayroll({
                     : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
-                80mm POS Printer
+                80×80mm POS Printer
               </button>
             </div>
 
@@ -703,7 +693,7 @@ export default function HRPayroll({
                 onClick={() => triggerPrint(printSize)}
                 className="flex-1 py-2.5 rounded-xl bg-[#5B3EB5] hover:bg-[#4c3299] text-white font-bold text-sm flex items-center justify-center gap-1.5"
               >
-                <Printer className="w-4 h-4" /> Print ထုတ်မည် ({printSize === '80mm' ? '80mm' : 'A4'})
+                <Printer className="w-4 h-4" /> Print ({printSize === '80mm' ? '80×80mm' : 'A4'})
               </button>
             </div>
           </div>

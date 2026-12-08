@@ -1519,7 +1519,7 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                           : 'text-slate-500 hover:text-slate-700'
                       }`}
                     >
-                      80mm POS
+                      80×80mm POS
                     </button>
                   </div>
                   <button
@@ -1527,7 +1527,7 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                     onClick={() => triggerPrint(reportPrintSize)}
                     className="bg-[#5B3EB5] hover:bg-[#4c3299] text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
                   >
-                    <Printer className="w-4 h-4" /> Print ({reportPrintSize === '80mm' ? '80mm' : 'A4'})
+                    <Printer className="w-4 h-4" /> Print ({reportPrintSize === '80mm' ? '80×80mm' : 'A4'})
                   </button>
                   <button onClick={exportToExcel} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors">
                     <FileSpreadsheet className="w-4 h-4" /> Excel
@@ -1587,44 +1587,28 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
             {/* Dedicated Print Portal for Reports (A4 or 80mm POS) */}
             <PrintPortal paperSize={reportPrintSize}>
               {reportPrintSize === '80mm' ? (
-                <div className="mx-auto w-full max-w-[290px] bg-white text-black font-sans text-[11px] leading-snug p-1">
-                  <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-                    <div className="font-extrabold text-[13px]">SMART ATTENDANCE</div>
-                    <div className="font-bold text-[11px]">လစဉ် တက်ရောက်မှု အစီရင်ခံစာ</div>
-                    <div className="text-[10px]">ကာလ: {formattedSelectedMonth}</div>
+                <div className="w-full bg-white text-black font-sans text-[10px] leading-tight">
+                  <div className="text-center border-b border-dashed border-black pb-1 mb-1">
+                    <div className="font-extrabold text-[12px]">SMART ATTENDANCE</div>
+                    <div className="font-bold text-[10px]">အစီရင်ခံစာ ({formattedSelectedMonth})</div>
                   </div>
-                  <div className="space-y-1.5 mb-2">
-                    {monthlyStats.map(emp => {
-                      const statusText = emp.absences > 0 ? 'ပျက်ရက်ရှိ' : emp.totalLate > 60 ? 'သတိပေး' : emp.totalLate > 0 ? 'နောက်ကျ' : 'ပုံမှန်';
-                      return (
-                        <div key={emp.id} className="border-b border-dashed border-black/40 pb-1">
-                          <div className="flex justify-between font-bold">
-                            <span className="truncate pr-1">{emp.name}</span>
-                            <span className="text-[10px] shrink-0">{statusText}</span>
-                          </div>
-                          <div className="flex justify-between text-[10px]">
-                            <span>ပျက်ရက်: {emp.absences} ရက်</span>
-                            <span>နောက်ကျ: {emp.totalLate} မိနစ်</span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div className="space-y-1 mb-1.5">
+                    {monthlyStats.map(emp => (
+                      <div key={emp.id} className="flex justify-between items-center border-b border-dashed border-black/30 pb-0.5 break-inside-avoid">
+                        <span className="font-bold truncate pr-1 max-w-[34mm]">{emp.name}</span>
+                        <span className="text-[9px] shrink-0">
+                          ပျက်:{emp.absences} | နောက်ကျ:{emp.totalLate}m
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                  <div className="border-t border-dashed border-black pt-1.5 text-[10px] space-y-0.5 font-bold">
+                  <div className="border-t border-dashed border-black pt-1 text-[9px] space-y-0.5 font-bold break-inside-avoid">
                     <div className="flex justify-between">
-                      <span>ဝန်ထမ်း စုစုပေါင်း:</span>
-                      <span>{monthlyStats.length} ဦး</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>ပျက်ရက် စုစုပေါင်း:</span>
-                      <span>{monthlyStats.reduce((s, e) => s + e.absences, 0)} ရက်</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>နောက်ကျ စုစုပေါင်း:</span>
-                      <span>{monthlyStats.reduce((s, e) => s + e.totalLate, 0)} မိနစ်</span>
+                      <span>စုစုပေါင်း ({monthlyStats.length} ဦး):</span>
+                      <span>ပျက်:{monthlyStats.reduce((s, e) => s + e.absences, 0)} | {monthlyStats.reduce((s, e) => s + e.totalLate, 0)}m</span>
                     </div>
                   </div>
-                  <div className="mt-2 pt-1.5 border-t border-dashed border-black text-center text-[9px]">
+                  <div className="mt-1 pt-1 border-t border-dashed border-black text-center text-[8px]">
                     Printed: {new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
                   </div>
                 </div>
