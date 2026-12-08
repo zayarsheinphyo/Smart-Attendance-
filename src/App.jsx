@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Camera, UserPlus, Trash2, Mail, Users, ClipboardList, Clock, Calendar, CheckCircle, XCircle, AlertCircle, QrCode, ScanLine, ArrowLeft, Sparkles, Bot, CalendarOff, Settings, CalendarDays, Save, Lock, Unlock, BarChart3, Download, FileSpreadsheet, LayoutDashboard, TrendingUp, Edit2, AlertTriangle, Briefcase, UserX, RotateCcw } from 'lucide-react';
 import HRModule from './components/hr/HRModule';
+import HRSettingsExtras from './components/hr/HRSettingsExtras';
 
 // --- Firebase Imports ---
 import { initializeApp } from 'firebase/app';
@@ -54,10 +55,14 @@ export default function App() {
 
   const [offDaysLimit, setOffDaysLimit] = useState(2);
   const [startTime, setStartTime] = useState('08:00'); 
+  const [absentDeduction, setAbsentDeduction] = useState(0);
+  const [leaveDeduction, setLeaveDeduction] = useState(0);
+  const [lateDeduction, setLateDeduction] = useState(0);
   const [employees, setEmployees] = useState([]);
   const [records, setRecords] = useState([]);
   const [leaveRequests, setLeaveRequests] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [salaryAdvances, setSalaryAdvances] = useState([]);
   
   // New/Edit Employee Form
   const [newEmpName, setNewEmpName] = useState('');
@@ -153,6 +158,9 @@ export default function App() {
         setOffDaysLimit(data.offDaysLimit ?? 2);
         setCustomAdminPassword(data.customAdminPassword || "");
         setStartTime(data.startTime || "08:00");
+        setAbsentDeduction(data.absentDeduction ?? 0);
+        setLeaveDeduction(data.leaveDeduction ?? 0);
+        setLateDeduction(data.lateDeduction ?? 0);
       }
     });
     const unsubLeaves = onSnapshot(collection(db, 'artifacts', appId, 'users', "shared_company", 'leave_requests'), (snap) => {
@@ -165,7 +173,12 @@ export default function App() {
       list.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       setHolidays(list);
     });
-    return () => { unsubEmp(); unsubRec(); unsubSet(); unsubLeaves(); unsubHolidays(); };
+    const unsubAdvances = onSnapshot(collection(db, 'artifacts', appId, 'users', "shared_company", 'salary_advances'), (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setSalaryAdvances(list);
+    });
+    return () => { unsubEmp(); unsubRec(); unsubSet(); unsubLeaves(); unsubHolidays(); unsubAdvances(); };
   }, [user]);
 
   // --- Auto Generate Absent Records ---
@@ -1454,6 +1467,8 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
             records={records}
             leaveRequests={leaveRequests}
             holidays={holidays}
+            salaryAdvances={salaryAdvances}
+            deductionRates={{ absentDeduction, leaveDeduction, lateDeduction }}
             showNotification={showNotification}
           />
         )}
@@ -1613,6 +1628,20 @@ Please write a short, encouraging performance review and HR advice in Burmese ba
                 )}
               </div>
             </div>
+
+            {/* HR Deduction Rates, Salary Advances & Public Holidays */}
+            <HRSettingsExtras
+              db={db}
+              appId={appId}
+              employees={employees}
+              salaryAdvances={salaryAdvances}
+              holidays={holidays}
+              absentDeduction={absentDeduction}
+              leaveDeduction={leaveDeduction}
+              lateDeduction={lateDeduction}
+              updateSettings={updateSettings}
+              showNotification={showNotification}
+            />
           </div>
         )}
 

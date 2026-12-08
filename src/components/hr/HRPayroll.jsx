@@ -8,13 +8,30 @@ const shiftMonth = (monthStr, delta) => {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
 };
 
+const countApprovedLeaveDaysInMonth = (leaveRequests, empId, monthStr) => {
+  const [y, m] = monthStr.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const approved = (leaveRequests || []).filter(l => l.employeeId === empId && l.status === 'approved');
+  if (approved.length === 0) return 0;
+  let count = 0;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${monthStr}-${String(d).padStart(2, '0')}`;
+    if (approved.some(l => iso >= l.startDate && iso <= l.endDate)) {
+      count += 1;
+    }
+  }
+  return count;
+};
+
 export default function HRPayroll({
   db,
   appId,
   employees,
   records,
+  leaveRequests = [],
   salaryAdvances,
   payrollSettlements,
+  deductionRates = { absentDeduction: 0, leaveDeduction: 0, lateDeduction: 0 },
   showNotification
 }) {
   const [monthStr, setMonthStr] = useState(() => {
@@ -41,11 +58,22 @@ export default function HRPayroll({
       const saved = payrollSettlements.find(s => s.id === settlementId);
       const draft = drafts[settlementId] || {};
 
-      // Monthly attendance stats for display
+      // Monthly attendance & leave stats
       const empMonthRecs = records.filter(r => r.employeeId === emp.id && r.date && r.date.endsWith(monthSuffix));
       const absentCount = empMonthRecs.filter(r => r.isAbsent).length;
       const lateMins = empMonthRecs.reduce((sum, r) => sum + (r.lateMinutes || 0), 0);
       const presentCount = empMonthRecs.filter(r => !r.isAbsent).length;
+      const leaveDays = countApprovedLeaveDaysInMonth(leaveRequests, emp.id, monthStr);
+
+      // Automatic deductions from Settings rates
+      const absentRate = Number(deductionRates?.absentDeduction || 0);
+      const leaveRate = Number(deductionRates?.leaveDeduction || 0);
+      const lateRate = Number(deductionRates?.lateDeduction || 0);
+
+      const autoAbsentDed = saved?.isSettled ? Number(saved?.autoAbsentDed ?? 0) : absentCount * absentRate;
+      const autoLeaveDed = saved?.isSettled ? Number(saved?.autoLeaveDed ?? 0) : leaveDays * leaveRate;
+      const autoLateDed = saved?.isSettled ? Number(saved?.autoLateDed ?? 0) : lateMins * lateRate;
+      const autoDeductionTotal = autoAbsentDed + autoLeaveDed + autoLateDed;
 
       // Salary advances for this month
       const empAdvances = salaryAdvances.filter(
@@ -60,7 +88,7 @@ export default function HRPayroll({
       const note = draft.note !== undefined ? draft.note : (saved?.note || '');
       const isSettled = Boolean(saved?.isSettled);
 
-      const totalAllowance = liveInBenefit + bonus - deduction;
+      const totalAllowance = liveInBenefit + bonus - deduction - autoDeductionTotal;
       const netPay = Math.max(0, baseSalary + totalAllowance - advanceTotal);
 
       return {
@@ -70,6 +98,10 @@ export default function HRPayroll({
         liveInBenefit,
         bonus,
         deduction,
+        autoAbsentDed,
+        autoLeaveDed,
+        autoLateDed,
+        autoDeductionTotal,
         advanceTotal,
         totalAllowance,
         netPay,
@@ -78,10 +110,11 @@ export default function HRPayroll({
         settledAt: saved?.settledAt || null,
         presentCount,
         absentCount,
+        leaveDays,
         lateMins
       };
     });
-  }, [activeEmployees, records, salaryAdvances, payrollSettlements, drafts, monthStr, monthSuffix]);
+  }, [activeEmployees, records, leaveRequests, salaryAdvances, payrollSettlements, deductionRates, drafts, monthStr, monthSuffix]);
 
   // 5 Summary KPI totals
   const totals = useMemo(() => {
@@ -120,6 +153,10 @@ export default function HRPayroll({
           liveInBenefit: row.liveInBenefit,
           bonus: row.bonus,
           deduction: row.deduction,
+          autoAbsentDed: row.autoAbsentDed,
+          autoLeaveDed: row.autoLeaveDed,
+          autoLateDed: row.autoLateDed,
+          autoDeductionTotal: row.autoDeductionTotal,
           advanceTotal: row.advanceTotal,
           netPay: row.netPay,
           note: row.note,
@@ -231,8 +268,27 @@ export default function HRPayroll({
                     )}
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
-                    တက်ရက် {row.presentCount} ရက် · ပျက်ရက် {row.absentCount} ရက် · နောက်ကျ {row.lateMins} မိနစ်
+                    တက်ရက် {row.presentCount} ရက် · ပျက်ရက် {row.absentCount} ရက် · ခွင့် {row.leaveDays} ရက် · နောက်ကျ {row.lateMins} မိနစ်
                   </div>
+                  {row.autoDeductionTotal > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {row.autoAbsentDed > 0 && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-600">
+                          ပျက်ရက်နုတ် −{row.autoAbsentDed.toLocaleString()}
+                        </span>
+                      )}
+                      {row.autoLeaveDed > 0 && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                          ခွင့်နုတ် −{row.autoLeaveDed.toLocaleString()}
+                        </span>
+                      )}
+                      {row.autoLateDed > 0 && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">
+                          နောက်ကျနုတ် −{row.autoLateDed.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-xs text-slate-400 font-semibold">ပေးရမည့် စုစုပေါင်း</div>
@@ -362,8 +418,26 @@ export default function HRPayroll({
                   <span className="text-slate-600">ဘောနပ်စ် / ကော်မရှင်</span>
                   <span className="font-semibold text-emerald-600">+ {payslipEmp.bonus.toLocaleString()} ကျပ်</span>
                 </div>
+                {payslipEmp.autoAbsentDed > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">ပျက်ရက် နုတ်ကြေး ({payslipEmp.absentCount} ရက်)</span>
+                    <span className="font-semibold text-red-600">− {payslipEmp.autoAbsentDed.toLocaleString()} ကျပ်</span>
+                  </div>
+                )}
+                {payslipEmp.autoLeaveDed > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">ခွင့် နုတ်ကြေး ({payslipEmp.leaveDays} ရက်)</span>
+                    <span className="font-semibold text-amber-600">− {payslipEmp.autoLeaveDed.toLocaleString()} ကျပ်</span>
+                  </div>
+                )}
+                {payslipEmp.autoLateDed > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">နောက်ကျ နုတ်ကြေး ({payslipEmp.lateMins} မိနစ်)</span>
+                    <span className="font-semibold text-orange-600">− {payslipEmp.autoLateDed.toLocaleString()} ကျပ်</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
-                  <span className="text-slate-600">နုတ်ကြေး / ဒဏ်ကြေး</span>
+                  <span className="text-slate-600">အခြား နုတ်ကြေး</span>
                   <span className="font-semibold text-amber-600">− {payslipEmp.deduction.toLocaleString()} ကျပ်</span>
                 </div>
                 <div className="flex justify-between">

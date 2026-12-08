@@ -32,12 +32,13 @@ export default function HRModule({
   records,
   leaveRequests,
   holidays,
+  salaryAdvances,
+  deductionRates,
   showNotification
 }) {
   const [subTab, setSubTab] = useState('overview');
   const [selectedDate, setSelectedDate] = useState(getTodayIso);
 
-  const [salaryAdvances, setSalaryAdvances] = useState([]);
   const [payrollSettlements, setPayrollSettlements] = useState([]);
   const [sops, setSops] = useState([]);
   const [checklists, setChecklists] = useState([]);
@@ -47,12 +48,6 @@ export default function HRModule({
   useEffect(() => {
     if (!user || !db) return;
     const base = ['artifacts', appId, 'users', 'shared_company'];
-
-    const unsubAdv = onSnapshot(collection(db, ...base, 'salary_advances'), (snap) => {
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      setSalaryAdvances(list);
-    });
 
     const unsubPay = onSnapshot(collection(db, ...base, 'payroll_settlements'), (snap) => {
       setPayrollSettlements(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -79,7 +74,6 @@ export default function HRModule({
     });
 
     return () => {
-      unsubAdv();
       unsubPay();
       unsubSop();
       unsubCheck();
@@ -153,8 +147,10 @@ export default function HRModule({
           appId={appId}
           employees={employees}
           records={records}
+          leaveRequests={leaveRequests}
           salaryAdvances={salaryAdvances}
           payrollSettlements={payrollSettlements}
+          deductionRates={deductionRates}
           showNotification={showNotification}
         />
       )}
