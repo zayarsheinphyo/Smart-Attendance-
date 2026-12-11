@@ -229,45 +229,82 @@ function getIframeCss(paperSize) {
 }
 
 export function printHtmlDocument({ title = 'Smart Attendance', paperSize = 'a4', bodyHtml = '' }) {
-  let iframe = document.getElementById(PRINT_IFRAME_ID);
-  if (iframe) {
-    iframe.remove();
+  const fullHtml = `<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    ${getIframeCss(paperSize)}
+    .print-toolbar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      padding: 8px;
+      margin-bottom: 8px;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+      font-family: system-ui, sans-serif;
+    }
+    .print-toolbar button {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: none;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: #5B3EB5; color: #fff; }
+    .btn-close { background: #e2e8f0; color: #334155; }
+    @media print {
+      .print-toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <button class="btn-primary" onclick="window.print()">Print ထုတ်မည်</button>
+    <button class="btn-close" onclick="window.close()">ပိတ်မည်</button>
+  </div>
+  ${bodyHtml}
+  <script>
+    window.onload = function() {
+      setTimeout(function() {
+        window.focus();
+        window.print();
+      }, 200);
+    };
+  </script>
+</body>
+</html>`;
+
+  const winWidth = paperSize === '80mm' ? 360 : 860;
+  const winHeight = paperSize === '80mm' ? 560 : 800;
+  const printWin = window.open('', '_blank', `width=${winWidth},height=${winHeight},scrollbars=yes`);
+
+  if (printWin) {
+    printWin.document.open();
+    printWin.document.write(fullHtml);
+    printWin.document.close();
+    return;
   }
+
+  // Fallback to iframe if popup blocker blocks window.open (never use opacity: 0)
+  let iframe = document.getElementById(PRINT_IFRAME_ID);
+  if (iframe) iframe.remove();
 
   iframe = document.createElement('iframe');
   iframe.id = PRINT_IFRAME_ID;
-  iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.left = '-9999px';
   iframe.style.top = '0';
   iframe.style.width = paperSize === '80mm' ? '80mm' : '210mm';
   iframe.style.height = '297mm';
   iframe.style.border = '0';
-  iframe.style.opacity = '0';
-  iframe.style.pointerEvents = 'none';
   document.body.appendChild(iframe);
 
   const doc = iframe.contentDocument || iframe.contentWindow.document;
   doc.open();
-  doc.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <title>${escapeHtml(title)}</title>
-  <style>${getIframeCss(paperSize)}</style>
-</head>
-<body>${bodyHtml}</body>
-</html>`);
+  doc.write(fullHtml);
   doc.close();
-
-  const trigger = () => {
-    try {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    } catch (e) {
-      console.error('Print error:', e);
-    }
-  };
-
-  setTimeout(trigger, 120);
 }
