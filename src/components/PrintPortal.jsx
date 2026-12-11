@@ -28,6 +28,7 @@ function getIframeCss(paperSize) {
   if (paperSize === '80mm') {
     return `
       @page {
+        size: 80mm 297mm;
         margin: 0mm;
       }
       * {
@@ -240,7 +241,7 @@ export function printHtmlDocument({ title = 'Smart Attendance', paperSize = 'a4'
   iframe.style.left = '-9999px';
   iframe.style.top = '0';
   iframe.style.width = paperSize === '80mm' ? '80mm' : '210mm';
-  iframe.style.height = paperSize === '80mm' ? '80mm' : '297mm';
+  iframe.style.height = '297mm';
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';
