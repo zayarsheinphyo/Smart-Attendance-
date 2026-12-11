@@ -473,10 +473,12 @@ export function printThermalReceiptCanvas({
   <title>${escapeHtml(title)}</title>
   <style>
     @page {
+      size: 80mm 297mm;
       margin: 0mm;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
+      width: 80mm;
       margin: 0;
       padding: 0;
       background: #ffffff;
@@ -505,15 +507,26 @@ export function printThermalReceiptCanvas({
     .receipt-img {
       display: block;
       width: 72mm;
-      max-width: 100%;
+      max-width: 72mm;
       height: auto;
-      margin: 0;
+      margin: 0 auto;
       padding: 0;
     }
     @media print {
       .toolbar { display: none !important; }
-      html, body { width: 72mm; margin: 0; padding: 0; }
-      .receipt-img { width: 72mm; margin: 0; padding: 0; }
+      html, body {
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .receipt-img {
+        display: block !important;
+        width: 72mm !important;
+        max-width: 72mm !important;
+        height: auto !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+      }
     }
   </style>
 </head>
@@ -523,14 +536,20 @@ export function printThermalReceiptCanvas({
     <a class="btn-dl" href="${dataUrl}" download="${safeFile}">PNG သိမ်းမည်</a>
     <button class="btn-close" onclick="window.close()">ပိတ်မည်</button>
   </div>
-  <img class="receipt-img" src="${dataUrl}" alt="Receipt" />
+  <img id="receipt-img" class="receipt-img" src="${dataUrl}" alt="Receipt" />
   <script>
-    window.onload = function() {
+    function startPrint() {
       setTimeout(function() {
         window.focus();
         window.print();
-      }, 250);
-    };
+      }, 200);
+    }
+    var img = document.getElementById('receipt-img');
+    if (img && !img.complete) {
+      img.onload = startPrint;
+    } else {
+      window.onload = startPrint;
+    }
   </script>
 </body>
 </html>`;
