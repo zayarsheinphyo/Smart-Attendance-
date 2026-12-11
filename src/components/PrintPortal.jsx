@@ -308,3 +308,243 @@ export function printHtmlDocument({ title = 'Smart Attendance', paperSize = 'a4'
   doc.write(fullHtml);
   doc.close();
 }
+
+export function printThermalReceiptCanvas({
+  title = 'SMART ATTENDANCE',
+  subtitle = '',
+  headerLeft = '',
+  headerRight = '',
+  statsText = '',
+  items = [],
+  totalLabel = '',
+  totalValue = '',
+  note = '',
+  showSign = false,
+  footerText = '',
+  fileName = 'receipt_80mm.png'
+}) {
+  const W = 576; // Exact 72mm @ 203 DPI for RONGTA 80mm thermal printhead
+  const PAD = 16;
+  const FONT = "'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif";
+
+  // Pre-calculate exact height
+  let y = 26;
+  if (title) y += 34;
+  if (subtitle) y += 26;
+  y += 16; // divider
+  if (headerLeft || headerRight) y += 32;
+  if (statsText) y += 38; // top+bottom divider + stats
+  y += items.length * 32;
+  if (totalLabel || totalValue) y += 54;
+  if (note) y += 32;
+  if (showSign) y += 52;
+  if (footerText) y += 30;
+  const H = Math.max(200, y + 20);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Solid pure white background
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#000000';
+  ctx.strokeStyle = '#000000';
+
+  const drawDashedLine = (lineY, lineWidth = 2) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = lineWidth;
+    ctx.moveTo(PAD, lineY);
+    ctx.lineTo(W - PAD, lineY);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  let curY = 34;
+
+  // Title
+  if (title) {
+    ctx.font = `800 26px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(title, W / 2, curY);
+    curY += 28;
+  }
+
+  // Subtitle
+  if (subtitle) {
+    ctx.font = `600 18px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(subtitle, W / 2, curY);
+    curY += 20;
+  }
+
+  drawDashedLine(curY, 2);
+  curY += 28;
+
+  // Header row (Name + Position)
+  if (headerLeft || headerRight) {
+    ctx.font = `700 22px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(headerLeft, PAD, curY);
+    ctx.font = `500 19px ${FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(headerRight, W - PAD, curY);
+    curY += 18;
+  }
+
+  // Stats bar
+  if (statsText) {
+    drawDashedLine(curY, 1.5);
+    curY += 24;
+    ctx.font = `600 18px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(statsText, W / 2, curY);
+    curY += 14;
+    drawDashedLine(curY, 1.5);
+    curY += 26;
+  } else {
+    curY += 12;
+  }
+
+  // Line items
+  items.forEach((item) => {
+    ctx.font = `${item.bold ? '700' : '500'} 21px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(String(item.label || ''), PAD, curY);
+    ctx.font = `${item.bold ? '700' : '600'} 21px ${FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(String(item.value || ''), W - PAD, curY);
+    curY += 32;
+  });
+
+  // Total row
+  if (totalLabel || totalValue) {
+    curY -= 8;
+    drawDashedLine(curY, 3);
+    curY += 34;
+    ctx.font = `800 25px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(totalLabel, PAD, curY);
+    ctx.textAlign = 'right';
+    ctx.fillText(totalValue, W - PAD, curY);
+    curY += 22;
+  }
+
+  // Note
+  if (note) {
+    drawDashedLine(curY, 1.5);
+    curY += 24;
+    ctx.font = `500 18px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`မှတ်ချက်: ${note}`, PAD, curY);
+    curY += 14;
+  }
+
+  // Signatures
+  if (showSign) {
+    drawDashedLine(curY, 1.5);
+    curY += 36;
+    ctx.font = `600 18px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('ပေးသူ: ___________', PAD, curY);
+    ctx.textAlign = 'right';
+    ctx.fillText('လက်ခံသူ: ___________', W - PAD, curY);
+    curY += 18;
+  }
+
+  // Footer
+  if (footerText) {
+    curY += 6;
+    ctx.font = `500 16px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(footerText, W / 2, curY);
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const safeFile = escapeHtml(fileName);
+
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page {
+      margin: 0mm;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      padding: 10px;
+      background: #f1f5f9;
+      border-bottom: 1px solid #cbd5e1;
+      font-family: system-ui, sans-serif;
+    }
+    .toolbar button, .toolbar a {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: none;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-print { background: #5B3EB5; color: #fff; }
+    .btn-dl { background: #059669; color: #fff; }
+    .btn-close { background: #e2e8f0; color: #334155; }
+    .receipt-img {
+      display: block;
+      width: 72mm;
+      max-width: 100%;
+      height: auto;
+      margin: 0;
+      padding: 0;
+    }
+    @media print {
+      .toolbar { display: none !important; }
+      html, body { width: 72mm; margin: 0; padding: 0; }
+      .receipt-img { width: 72mm; margin: 0; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="btn-print" onclick="window.print()">Print ထုတ်မည်</button>
+    <a class="btn-dl" href="${dataUrl}" download="${safeFile}">PNG သိမ်းမည်</a>
+    <button class="btn-close" onclick="window.close()">ပိတ်မည်</button>
+  </div>
+  <img class="receipt-img" src="${dataUrl}" alt="Receipt" />
+  <script>
+    window.onload = function() {
+      setTimeout(function() {
+        window.focus();
+        window.print();
+      }, 250);
+    };
+  </script>
+</body>
+</html>`;
+
+  const printWin = window.open('', '_blank', 'width=360,height=600,scrollbars=yes');
+  if (printWin) {
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+  } else {
+    // Direct download fallback if popup is blocked
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = fileName;
+    a.click();
+  }
+}

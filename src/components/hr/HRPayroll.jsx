@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Wallet, CheckCircle2, Printer, X } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
-import { getSavedPrintSize, savePrintSize, printHtmlDocument, escapeHtml } from '../PrintPortal';
+import { getSavedPrintSize, savePrintSize, printHtmlDocument, printThermalReceiptCanvas, escapeHtml } from '../PrintPortal';
 
 const shiftMonth = (monthStr, delta) => {
   const [y, m] = monthStr.split('-').map(Number);
@@ -64,45 +64,29 @@ export default function HRPayroll({
 
     if (printSize === '80mm') {
       const items = [
-        `<div class="row"><span class="row-label">အခြေခံလစာ</span><span class="row-val bold">${row.baseSalary.toLocaleString()}</span></div>`,
-        row.liveInBenefit > 0 ? `<div class="row"><span class="row-label">နေစား / ခံစားခွင့်</span><span class="row-val">+${row.liveInBenefit.toLocaleString()}</span></div>` : '',
-        row.bonus > 0 ? `<div class="row"><span class="row-label">ဘောနပ်စ် / ကော်မရှင်</span><span class="row-val">+${row.bonus.toLocaleString()}</span></div>` : '',
-        row.autoAbsentDed > 0 ? `<div class="row"><span class="row-label">ပျက်ရက်နုတ် (${row.absentCount}ရက်)</span><span class="row-val">-${row.autoAbsentDed.toLocaleString()}</span></div>` : '',
-        row.autoLeaveDed > 0 ? `<div class="row"><span class="row-label">ခွင့်နုတ် (${row.leaveDays}ရက်)</span><span class="row-val">-${row.autoLeaveDed.toLocaleString()}</span></div>` : '',
-        row.autoLateDed > 0 ? `<div class="row"><span class="row-label">နောက်ကျနုတ် (${row.lateMins}m)</span><span class="row-val">-${row.autoLateDed.toLocaleString()}</span></div>` : '',
-        row.deduction > 0 ? `<div class="row"><span class="row-label">အခြားနုတ်ကြေး</span><span class="row-val">-${row.deduction.toLocaleString()}</span></div>` : '',
-        row.advanceTotal > 0 ? `<div class="row"><span class="row-label">လစာကြိုတင်</span><span class="row-val">-${row.advanceTotal.toLocaleString()}</span></div>` : ''
-      ].filter(Boolean).join('');
+        { label: 'အခြေခံလစာ', value: row.baseSalary.toLocaleString(), bold: true },
+        row.liveInBenefit > 0 ? { label: 'နေစား / ခံစားခွင့်', value: `+${row.liveInBenefit.toLocaleString()}` } : null,
+        row.bonus > 0 ? { label: 'ဘောနပ်စ် / ကော်မရှင်', value: `+${row.bonus.toLocaleString()}` } : null,
+        row.autoAbsentDed > 0 ? { label: `ပျက်ရက်နုတ် (${row.absentCount}ရက်)`, value: `-${row.autoAbsentDed.toLocaleString()}` } : null,
+        row.autoLeaveDed > 0 ? { label: `ခွင့်နုတ် (${row.leaveDays}ရက်)`, value: `-${row.autoLeaveDed.toLocaleString()}` } : null,
+        row.autoLateDed > 0 ? { label: `နောက်ကျနုတ် (${row.lateMins}m)`, value: `-${row.autoLateDed.toLocaleString()}` } : null,
+        row.deduction > 0 ? { label: 'အခြားနုတ်ကြေး', value: `-${row.deduction.toLocaleString()}` } : null,
+        row.advanceTotal > 0 ? { label: 'လစာကြိုတင်', value: `-${row.advanceTotal.toLocaleString()}` } : null
+      ].filter(Boolean);
 
-      const bodyHtml = `
-        <div class="center">
-          <div class="title">SMART ATTENDANCE · PAYSLIP</div>
-          <div class="subtitle">လစာကာလ: ${escapeHtml(monthStr)} | ${escapeHtml(printedAt)}</div>
-        </div>
-        <div class="divider"></div>
-        <div class="row">
-          <span class="row-label bold">${empName}</span>
-          <span class="row-val">${empPos}</span>
-        </div>
-        <div class="stats-bar">
-          <span>တက်:${row.presentCount}</span>
-          <span>ပျက်:${row.absentCount}</span>
-          <span>ခွင့်:${row.leaveDays}</span>
-          <span>နောက်ကျ:${row.lateMins}m</span>
-        </div>
-        <div>${items}</div>
-        <div class="divider-thick"></div>
-        <div class="net-row">
-          <span>စုစုပေါင်း ရရှိငွေ</span>
-          <span>${row.netPay.toLocaleString()} ကျပ်</span>
-        </div>
-        ${noteHtml}
-        <div class="sign-row">
-          <span>ပေးသူ: _________</span>
-          <span>လက်ခံသူ: _________</span>
-        </div>
-      `;
-      printHtmlDocument({ title: `Payslip - ${row.emp.name}`, paperSize: '80mm', bodyHtml });
+      printThermalReceiptCanvas({
+        title: 'SMART ATTENDANCE · PAYSLIP',
+        subtitle: `လစာကာလ: ${monthStr} | ${printedAt}`,
+        headerLeft: row.emp.name,
+        headerRight: row.emp.position || 'ဝန်ထမ်း',
+        statsText: `တက်:${row.presentCount}   ပျက်:${row.absentCount}   ခွင့်:${row.leaveDays}   နောက်ကျ:${row.lateMins}m`,
+        items,
+        totalLabel: 'စုစုပေါင်း ရရှိငွေ',
+        totalValue: `${row.netPay.toLocaleString()} ကျပ်`,
+        note: row.note || '',
+        showSign: true,
+        fileName: `Payslip_${row.emp.name}_${monthStr}.png`
+      });
       return;
     }
 

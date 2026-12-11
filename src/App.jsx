@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, UserPlus, Trash2, Mail, Users, ClipboardList, Clock, Calendar, CheckCircle, XCircle, AlertCircle, QrCode, ScanLine, ArrowLeft, Sparkles, Bot, CalendarOff, Settings, CalendarDays, Save, Lock, Unlock, BarChart3, Download, FileSpreadsheet, LayoutDashboard, TrendingUp, Edit2, AlertTriangle, Briefcase, UserX, RotateCcw, Printer } from 'lucide-react';
 import HRModule from './components/hr/HRModule';
 import HRSettingsExtras from './components/hr/HRSettingsExtras';
-import { getSavedPrintSize, savePrintSize, printHtmlDocument, escapeHtml } from './components/PrintPortal';
+import { getSavedPrintSize, savePrintSize, printHtmlDocument, printThermalReceiptCanvas, escapeHtml } from './components/PrintPortal';
 
 // --- Firebase Imports ---
 import { initializeApp } from 'firebase/app';
@@ -69,31 +69,20 @@ export default function App() {
     const totalLate = monthlyStats.reduce((s, e) => s + e.totalLate, 0);
 
     if (reportPrintSize === '80mm') {
-      const rowsHtml = monthlyStats.map(emp => `
-        <div class="row avoid-break" style="border-bottom:1px dashed #666;padding-bottom:2px;margin-bottom:2px;">
-          <span class="row-label bold truncate">${escapeHtml(emp.name)}</span>
-          <span class="row-val" style="font-size:9.5px;">ပျက်:${emp.absences} | ${emp.totalLate}m</span>
-        </div>
-      `).join('');
+      const items = monthlyStats.map(emp => ({
+        label: emp.name,
+        value: `ပျက်:${emp.absences} | ${emp.totalLate}m`,
+        bold: emp.absences > 0
+      }));
 
-      const bodyHtml = `
-        <div class="center">
-          <div class="title">SMART ATTENDANCE</div>
-          <div class="subtitle">အစီရင်ခံစာ (${escapeHtml(formattedSelectedMonth)})</div>
-        </div>
-        <div class="divider"></div>
-        <div>${rowsHtml}</div>
-        <div class="divider-thick"></div>
-        <div class="row bold" style="font-size:9.5px;">
-          <span>စုစုပေါင်း (${monthlyStats.length} ဦး)</span>
-          <span>ပျက်:${totalAbs} | ${totalLate}m</span>
-        </div>
-        <div class="footer-time">Printed: ${escapeHtml(printedAt)}</div>
-      `;
-      printHtmlDocument({
-        title: `Attendance Report - ${formattedSelectedMonth}`,
-        paperSize: '80mm',
-        bodyHtml
+      printThermalReceiptCanvas({
+        title: 'SMART ATTENDANCE',
+        subtitle: `လစဉ် အစီရင်ခံစာ (${formattedSelectedMonth})`,
+        items,
+        totalLabel: `စုစုပေါင်း (${monthlyStats.length} ဦး)`,
+        totalValue: `ပျက်:${totalAbs} | ${totalLate}m`,
+        footerText: `Printed: ${printedAt}`,
+        fileName: `Attendance_Report_${formattedSelectedMonth.replace(/\//g, '-')}_80mm.png`
       });
       return;
     }
