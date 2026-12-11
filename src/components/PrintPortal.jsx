@@ -237,10 +237,10 @@ export function printHtmlDocument({ title = 'Smart Attendance', paperSize = 'a4'
   iframe.id = PRINT_IFRAME_ID;
   iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-9999px';
+  iframe.style.top = '0';
+  iframe.style.width = paperSize === '80mm' ? '80mm' : '210mm';
+  iframe.style.height = paperSize === '80mm' ? '80mm' : '297mm';
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';

@@ -711,9 +711,9 @@ export default function HRPayroll({
                     <button
                       type="button"
                       onClick={() => handleSettle(row, false)}
-                      className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                      className="px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold"
                     >
-                      ပြန်ပြင်မည်
+                      မရှင်းရသေး ပြန်ပြောင်း
                     </button>
                   ) : (
                     <button
