@@ -466,6 +466,13 @@ export function printThermalReceiptCanvas({
   const dataUrl = canvas.toDataURL('image/png');
   const safeFile = escapeHtml(fileName);
 
+  const itemsHtml = items.map(item => `
+    <div class="row">
+      <span class="lbl">${escapeHtml(item.label)}</span>
+      <span class="val">${escapeHtml(item.value)}</span>
+    </div>
+  `).join('');
+
   const html = `<!doctype html>
 <html>
 <head>
@@ -473,27 +480,34 @@ export function printThermalReceiptCanvas({
   <title>${escapeHtml(title)}</title>
   <style>
     @page {
-      size: 80mm 297mm;
-      margin: 0mm;
+      margin: 0;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 80mm;
+      width: 72mm;
       margin: 0;
       padding: 0;
       background: #ffffff;
+      color: #000000;
+      font-family: 'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.4;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .toolbar {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       justify-content: center;
-      padding: 10px;
+      padding: 8px;
       background: #f1f5f9;
       border-bottom: 1px solid #cbd5e1;
       font-family: system-ui, sans-serif;
+      width: 100%;
     }
     .toolbar button, .toolbar a {
-      padding: 7px 14px;
+      padding: 6px 12px;
       border-radius: 8px;
       border: none;
       font-size: 12px;
@@ -504,29 +518,53 @@ export function printThermalReceiptCanvas({
     .btn-print { background: #5B3EB5; color: #fff; }
     .btn-dl { background: #059669; color: #fff; }
     .btn-close { background: #e2e8f0; color: #334155; }
-    .receipt-img {
-      display: block;
+    .receipt {
       width: 72mm;
-      max-width: 72mm;
-      height: auto;
-      margin: 0 auto;
-      padding: 0;
+      padding: 2mm 2mm 4mm 2mm;
     }
+    .center { text-align: center; }
+    .title { font-size: 14px; font-weight: 800; }
+    .sub { font-size: 10px; margin-top: 2px; }
+    .dash { border-top: 1px dashed #000; margin: 5px 0; }
+    .dash-thick { border-top: 2px dashed #000; margin: 6px 0; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 4px;
+      margin: 2px 0;
+    }
+    .lbl { flex: 1; }
+    .val { flex-shrink: 0; text-align: right; }
+    .stats {
+      text-align: center;
+      font-size: 10px;
+      border-top: 1px dashed #000;
+      border-bottom: 1px dashed #000;
+      padding: 3px 0;
+      margin: 5px 0;
+    }
+    .total {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 800;
+      padding: 2px 0;
+    }
+    .sign {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      margin-top: 10px;
+      padding-top: 5px;
+      border-top: 1px dashed #000;
+    }
+    .note { font-size: 10px; margin-top: 4px; }
+    .footer { text-align: center; font-size: 9px; margin-top: 6px; }
     @media print {
       .toolbar { display: none !important; }
-      html, body {
-        width: 80mm !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-      .receipt-img {
-        display: block !important;
-        width: 72mm !important;
-        max-width: 72mm !important;
-        height: auto !important;
-        margin: 0 auto !important;
-        padding: 0 !important;
-      }
+      html, body { width: 100%; margin: 0; padding: 0; }
+      .receipt { width: 100%; max-width: 72mm; margin: 0; padding: 1mm 1.5mm; }
     }
   </style>
 </head>
@@ -536,20 +574,27 @@ export function printThermalReceiptCanvas({
     <a class="btn-dl" href="${dataUrl}" download="${safeFile}">PNG သိမ်းမည်</a>
     <button class="btn-close" onclick="window.close()">ပိတ်မည်</button>
   </div>
-  <img id="receipt-img" class="receipt-img" src="${dataUrl}" alt="Receipt" />
+  <div class="receipt">
+    <div class="center">
+      <div class="title">${escapeHtml(title)}</div>
+      ${subtitle ? `<div class="sub">${escapeHtml(subtitle)}</div>` : ''}
+    </div>
+    <div class="dash"></div>
+    ${(headerLeft || headerRight) ? `<div class="row"><span>${escapeHtml(headerLeft)}</span><span style="font-size:11px;">${escapeHtml(headerRight)}</span></div>` : ''}
+    ${statsText ? `<div class="stats">${escapeHtml(statsText)}</div>` : ''}
+    ${itemsHtml}
+    ${(totalLabel || totalValue) ? `<div class="dash-thick"></div><div class="total"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(totalValue)}</span></div>` : ''}
+    ${note ? `<div class="dash"></div><div class="note">မှတ်ချက်: ${escapeHtml(note)}</div>` : ''}
+    ${showSign ? `<div class="sign"><span>ပေးသူ: _________</span><span>လက်ခံသူ: _________</span></div>` : ''}
+    ${footerText ? `<div class="footer">${escapeHtml(footerText)}</div>` : ''}
+  </div>
   <script>
-    function startPrint() {
+    window.onload = function() {
       setTimeout(function() {
         window.focus();
         window.print();
       }, 200);
-    }
-    var img = document.getElementById('receipt-img');
-    if (img && !img.complete) {
-      img.onload = startPrint;
-    } else {
-      window.onload = startPrint;
-    }
+    };
   </script>
 </body>
 </html>`;
