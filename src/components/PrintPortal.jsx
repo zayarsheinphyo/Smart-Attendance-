@@ -327,19 +327,19 @@ export function printThermalReceiptCanvas({
   const PAD = 16;
   const FONT = "'Pyidaungsu', 'Myanmar Text', 'Padauk', 'Segoe UI', Arial, sans-serif";
 
-  // Pre-calculate exact height
-  let y = 26;
-  if (title) y += 34;
-  if (subtitle) y += 26;
-  y += 16; // divider
-  if (headerLeft || headerRight) y += 32;
-  if (statsText) y += 38; // top+bottom divider + stats
-  y += items.length * 32;
-  if (totalLabel || totalValue) y += 54;
-  if (note) y += 32;
-  if (showSign) y += 52;
-  if (footerText) y += 30;
-  const H = Math.max(200, y + 20);
+  // Pre-calculate exact height (keep height > width so MS Paint & Windows always print Portrait, never Landscape)
+  let y = 30;
+  if (title) y += 38;
+  if (subtitle) y += 30;
+  y += 18; // divider
+  if (headerLeft || headerRight) y += 36;
+  if (statsText) y += 44; // top+bottom divider + stats
+  y += items.length * 38;
+  if (totalLabel || totalValue) y += 60;
+  if (note) y += 36;
+  if (showSign) y += 60;
+  if (footerText) y += 34;
+  const H = Math.max(W + 40, y + 24);
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -352,7 +352,7 @@ export function printThermalReceiptCanvas({
   ctx.fillStyle = '#000000';
   ctx.strokeStyle = '#000000';
 
-  const drawDashedLine = (lineY, lineWidth = 2) => {
+  const drawDashedLine = (lineY, lineWidth = 2.5) => {
     ctx.save();
     ctx.beginPath();
     ctx.setLineDash([8, 6]);
@@ -363,102 +363,102 @@ export function printThermalReceiptCanvas({
     ctx.restore();
   };
 
-  let curY = 34;
+  let curY = 38;
 
   // Title
   if (title) {
     ctx.font = `800 26px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(title, W / 2, curY);
-    curY += 28;
+    curY += 32;
   }
 
   // Subtitle
   if (subtitle) {
-    ctx.font = `600 18px ${FONT}`;
+    ctx.font = `700 19px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(subtitle, W / 2, curY);
-    curY += 20;
+    curY += 22;
   }
 
-  drawDashedLine(curY, 2);
-  curY += 28;
+  drawDashedLine(curY, 2.5);
+  curY += 32;
 
   // Header row (Name + Position)
   if (headerLeft || headerRight) {
-    ctx.font = `700 22px ${FONT}`;
+    ctx.font = `800 24px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(headerLeft, PAD, curY);
-    ctx.font = `500 19px ${FONT}`;
+    ctx.font = `700 20px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.fillText(headerRight, W - PAD, curY);
-    curY += 18;
+    curY += 20;
   }
 
   // Stats bar
   if (statsText) {
-    drawDashedLine(curY, 1.5);
-    curY += 24;
-    ctx.font = `600 18px ${FONT}`;
+    drawDashedLine(curY, 2);
+    curY += 28;
+    ctx.font = `700 19px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(statsText, W / 2, curY);
-    curY += 14;
-    drawDashedLine(curY, 1.5);
-    curY += 26;
+    curY += 16;
+    drawDashedLine(curY, 2);
+    curY += 30;
   } else {
-    curY += 12;
+    curY += 14;
   }
 
-  // Line items
+  // Line items (all Bold 700 for crisp dark thermal printing)
   items.forEach((item) => {
-    ctx.font = `${item.bold ? '700' : '500'} 21px ${FONT}`;
+    ctx.font = `700 22px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(String(item.label || ''), PAD, curY);
-    ctx.font = `${item.bold ? '700' : '600'} 21px ${FONT}`;
+    ctx.font = `700 22px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.fillText(String(item.value || ''), W - PAD, curY);
-    curY += 32;
+    curY += 38;
   });
 
   // Total row
   if (totalLabel || totalValue) {
     curY -= 8;
-    drawDashedLine(curY, 3);
-    curY += 34;
-    ctx.font = `800 25px ${FONT}`;
+    drawDashedLine(curY, 3.5);
+    curY += 38;
+    ctx.font = `800 26px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(totalLabel, PAD, curY);
     ctx.textAlign = 'right';
     ctx.fillText(totalValue, W - PAD, curY);
-    curY += 22;
+    curY += 24;
   }
 
   // Note
   if (note) {
-    drawDashedLine(curY, 1.5);
-    curY += 24;
-    ctx.font = `500 18px ${FONT}`;
+    drawDashedLine(curY, 2);
+    curY += 28;
+    ctx.font = `700 19px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(`မှတ်ချက်: ${note}`, PAD, curY);
-    curY += 14;
+    curY += 16;
   }
 
   // Signatures
   if (showSign) {
-    drawDashedLine(curY, 1.5);
-    curY += 36;
-    ctx.font = `600 18px ${FONT}`;
+    drawDashedLine(curY, 2);
+    curY += 42;
+    ctx.font = `700 19px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText('ပေးသူ: ___________', PAD, curY);
     ctx.textAlign = 'right';
     ctx.fillText('လက်ခံသူ: ___________', W - PAD, curY);
-    curY += 18;
+    curY += 20;
   }
 
   // Footer
   if (footerText) {
-    curY += 6;
-    ctx.font = `500 16px ${FONT}`;
+    curY += 8;
+    ctx.font = `700 17px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(footerText, W / 2, curY);
   }
